@@ -1,5 +1,7 @@
 # OpenCoven Research
 
+<img src="https://raw.githubusercontent.com/OpenCoven/.github/93d44fab673718401cf8374d1a579813c163db1b/profile/assets/readme-kit/fieldwork.svg" width="100%" alt="" />
+
 Optional Research subsystem for Coven Cave. This local extraction is under
 integration; it is not yet published or ready for an independent installation.
 
