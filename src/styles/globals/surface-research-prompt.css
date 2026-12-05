@@ -1331,3 +1331,13 @@
   .research-builder__body { grid-template-columns: minmax(0, 1fr); }
   .research-builder__aside { position: static; }
 }
+
+.research-intake__hero { display: grid; gap: var(--space-1); }
+.research-intake__modes h3 { margin: 0; font-size: var(--text-sm); }
+.research-intake .research-mode-picker { display: flex; }
+.research-mode-value { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.research-mode-value span { color: var(--text-secondary); font-size: var(--text-xs); }
+.research-writing-tools { padding-block: var(--space-3); border-block-start: 1px solid var(--border); }
+.research-writing-tools__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.research-intake .research-intake__footer { justify-content: space-between; }
+.research-quick-saves__toggle { border-radius: var(--radius-md); padding-inline: var(--space-3); }

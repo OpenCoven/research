@@ -153,6 +153,27 @@ export function normalizeResearchSource(
   };
 }
 
+// Some familiars cite repository files as repository/path plus a finding.
+// Keep the path as a display label. Only the normal URL/localPath validator
+// can give a citation an address.
+function sourceDraftFromLedger(row: Record<string, unknown>): ResearchSourceDraft {
+  const draft = row as ResearchSourceDraft;
+  const repository = cleanText(row.repository, 200);
+  const file = cleanText(row.path, 300);
+  if (!repository || !file) return draft;
+  const duplicate = row.status === "duplicate";
+  const notes = [duplicate ? "Marked duplicate in the source ledger." : "", row.note, row.evidence,
+    row.revision ? `Revision: ${cleanText(row.revision, 160)}` : ""];
+  return {
+    ...draft,
+    title: cleanText(row.title, 300) || `${repository} / ${file}`,
+    sourceType: cleanText(row.sourceType, 100) || "repository",
+    claim: cleanText(row.claim, 2_000) || cleanText(row.finding, 2_000) || cleanText(row.observation, 2_000),
+    note: notes.map((value) => cleanText(value, 2_000)).filter(Boolean).join(" "),
+    status: duplicate ? "rejected" : draft.status,
+  };
+}
+
 /** Parse and normalize the authoritative sources.json payload. Keep this
  * outside the runner so read-only routes can validate the ledger without
  * importing the runner's orchestration graph. */
@@ -175,9 +196,10 @@ export function parseResearchSourcesFile(raw: string): ResearchSourceRef[] {
     throw new Error("sources.json must contain an array, or an object with a `sources` array");
   }
   return list.map((item, index) => {
-    const normalized = normalizeResearchSource(
-      item as Parameters<typeof normalizeResearchSource>[0],
-    );
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      throw new Error(`sources.json source ${index + 1}: Expected a source record`);
+    }
+    const normalized = normalizeResearchSource(sourceDraftFromLedger(item));
     if (!normalized.ok) {
       throw new Error(
         `sources.json source ${index + 1}: ${normalized.reason}`,

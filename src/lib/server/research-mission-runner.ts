@@ -11,6 +11,7 @@ import {
   parseResearchControl,
   parseResearchSourcesFile,
   researchSourcesShareSecondaryIdentity,
+  reconcileResearchSourcesForRead,
   renderSourceLedgerMarkdown,
   researchKnowledgeEntry,
   type ResearchProvenance,
@@ -281,6 +282,7 @@ function automationPrompt(mission: ResearchMission, workspace: string): string {
     "Perform exactly one bounded research iteration, then stop.",
     `Respect the mission limits: ${mission.bounds.maxIterations} total iterations, ${mission.bounds.wallClockMinutes} wall-clock minutes, ${mission.bounds.sourceTarget} target sources${mission.bounds.maxSpendUsd === undefined ? "" : `, $${mission.bounds.maxSpendUsd} reported spend`}.`,
     "Read mission.json and the existing research-state.yaml, findings.md, research-log.md, sources.json, and artifacts before acting.",
+    "Write sources.json as an array with stable id, title, sourceType, and a URL or absolute localPath for each row. Use candidate, used, conflicting or rejected as status. Mark duplicates rejected with a note.",
     "Update the workspace files atomically enough that the resulting checkpoint is internally consistent.",
     "As the final file write, replace automation-checkpoint.txt with a unique ISO timestamp line followed by the same three control lines required below.",
     "Do not create or modify schedules. Do not start another iteration.",
@@ -300,10 +302,12 @@ function conversationTranscript(conversation: ConversationFile | null): string {
 
 function conversationCost(conversation: ConversationFile | null): number | undefined {
   const reported = (conversation?.turns ?? [])
+    .filter((turn) => turn.role === "assistant")
     .map((turn) => turn.costUsd)
-    .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
-  if (reported.length === 0) return undefined;
-  return reported.reduce((sum, value) => sum + value, 0);
+    .filter((amount): amount is number => typeof amount === "number" && Number.isFinite(amount) && amount >= 0);
+  if (!reported.length) return undefined;
+  const total = reported.reduce((sum, amount) => sum + amount, 0);
+  return Number.isFinite(total) ? total : undefined;
 }
 
 function mergeResearchSource(
@@ -1788,6 +1792,22 @@ export function makeResearchMissionRunner(deps: ResearchMissionRunnerDeps) {
 
   reconcileFlowUnlocked = async (mission: ResearchMission): Promise<ResearchMission> => {
     const sessionOwner = await deps.loadSessionOwner(mission.id);
+    // Recover completed passes that an older reader could not import. A
+    // checkpoint remains a checkpoint. No run resumes or publishes here.
+    if (!sessionOwner && mission.status === "checkpoint" && mission.iterations.at(-1)?.decision === "checkpoint"
+        && /^sources\.json source \d+: Source id and title are required$/.test(mission.lastError ?? "")) {
+      let sources: ResearchSourceRef[];
+      try {
+        const file = await deps.readSources(mission.id);
+        if (!file.length) return mission;
+        sources = reconcileResearchSourcesForRead(file, mission.sources);
+        const primary = await deps.readMissionFile(mission.id, "artifacts/primary.md");
+        if (!primary || !validateResearchArtifactContent(researchArtifactKindForMode(mission.mode), primary).ok) return mission;
+      } catch {
+        return mission;
+      }
+      return saveUpdated({ ...mission, sources, lastError: undefined });
+    }
     // "planning" is included so a crash between the planning save and the
     // launch-result save (an iteration with no flowRunId yet) can be recovered
     // below instead of hanging forever with only Cancel available.

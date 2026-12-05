@@ -428,7 +428,8 @@ export function ResearchTabDesk({ research, context, onNavigate }: ResearchTabPr
               setEvidenceOpen(false);
               requestAnimationFrame(() => detailRef.current?.querySelector<HTMLButtonElement>(".research-desk-spine--rail")?.focus());
             }}
-            onOpenEvidence={focusMode ? undefined : () => {
+            onOpenEvidence={() => {
+              if (focusMode) toggleFocusMode();
               setEvidenceOpen(true);
               requestAnimationFrame(() => detailRef.current?.querySelector<HTMLButtonElement>(".research-desk-rail__collapse")?.focus());
             }}

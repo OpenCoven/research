@@ -37,6 +37,7 @@ type Props = {
   highlightLatest?: boolean;
   /** Preserve projection detail while suppressing mutations during lifecycle races. */
   readOnly?: boolean;
+  inspectConflicts?: boolean;
 };
 
 const SOURCE_STATUSES: ResearchSourceRef["status"][] = [
@@ -66,11 +67,13 @@ export function ResearchEvidenceLedger({
   triage = false,
   highlightLatest = false,
   readOnly = false,
+  inspectConflicts = false,
 }: Props) {
   const { announce } = useAnnouncer();
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
   const [rejection, setRejection] = useState<Record<string, string>>({});
+  const [rejectEditor, setRejectEditor] = useState<{ mission: string; key: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [urlError, setUrlError] = useState<string | null>(null);
@@ -85,6 +88,7 @@ export function ResearchEvidenceLedger({
   // nothing bleeds into the next mission's ledger (artifact/source keys can
   // collide across missions). In-flight acts check missionIdRef and discard.
   useEffect(() => {
+    setRejectEditor(null);
     missionIdRef.current = mission.id;
     setTitle("");
     setUrl("");
@@ -94,6 +98,10 @@ export function ResearchEvidenceLedger({
     setUrlError(null);
     setSourceFilter("all");
   }, [mission.id]);
+
+  useEffect(() => {
+    if (inspectConflicts) setSourceFilter("conflicting");
+  }, [inspectConflicts, mission.id]);
 
   const sourceCounts = researchSourceStatusCounts(mission.sources);
   const visibleSources = sourceFilter === "all"
@@ -196,21 +204,26 @@ export function ResearchEvidenceLedger({
             {mission.artifacts.map((artifact) => (
               <li key={artifact.key} className="research-artifact-card">
                 <span className="research-artifact-card__kind">{artifact.kind}</span>
-                <strong>{artifact.title}</strong>
-                <span>
-                  {artifact.state} · iteration {artifact.iteration} ·{" "}
-                  <time dateTime={artifact.updatedAt}>{relativeTime(artifact.updatedAt) || "just now"}</time>
-                </span>
-                {artifact.rejectionReason ? <p>{artifact.rejectionReason}</p> : null}
                 <ResearchArtifactActions
+                  titleEntry
                   mission={mission}
                   artifact={artifact}
                   busy={busy}
                   onPublish={settled && !readOnly ? publishArtifact : undefined}
+                  relatedActions={!readOnly && artifact.state !== "rejected" ? (
+                    <Button variant="ghost" size="xs" aria-label={`Review rejection for ${artifact.title}`}
+                      aria-expanded={rejectEditor?.mission === mission.id && rejectEditor.key === artifact.key}
+                      onClick={() => setRejectEditor(current => current?.mission === mission.id && current.key === artifact.key ? null : { mission: mission.id, key: artifact.key })}>
+                      Reject
+                    </Button>
+                  ) : undefined}
                 />
-                {!readOnly && artifact.state !== "rejected" ? (
-                  <details className="research-artifact-reject">
-                    <summary>Reject artifact</summary>
+                <span className="research-artifact-card__meta">
+                  {artifact.state} · Iteration {artifact.iteration} · <time dateTime={artifact.updatedAt}>{relativeTime(artifact.updatedAt) || "just now"}</time>
+                </span>
+                {artifact.rejectionReason ? <p>{artifact.rejectionReason}</p> : null}
+                {!readOnly && artifact.state !== "rejected" && rejectEditor?.mission === mission.id && rejectEditor.key === artifact.key ? (
+                  <div className="research-artifact-reject">
                     <input
                       value={rejection[artifact.key] ?? ""}
                       onChange={(event) => setRejection((current) => ({
@@ -232,7 +245,7 @@ export function ResearchEvidenceLedger({
                     >
                       Reject artifact
                     </Button>
-                  </details>
+                  </div>
                 ) : null}
               </li>
             ))}

@@ -316,7 +316,7 @@
   background: color-mix(in oklch, var(--bg-base) 42%, transparent);
 }
 .research-library-card[data-type="progress"] {
-  border-color: color-mix(in oklch, oklch(0.8 0.13 75) 35%, transparent);
+  border-color: color-mix(in oklch, var(--color-warning) 35%, transparent);
 }
 .research-library-card[data-type="progress"][data-mission-status="failed"] {
   border-color: color-mix(in oklch, var(--destructive) 35%, transparent);
@@ -335,7 +335,7 @@
   color: var(--text-secondary);
 }
 .research-library-card__kicker[data-tone="accent"] { color: var(--research-accent); }
-.research-library-card__kicker[data-tone="warn"] { color: oklch(0.8 0.13 75); }
+.research-library-card__kicker[data-tone="warn"] { color: var(--color-warning); }
 .research-library-card__kicker[data-tone="err"] { color: var(--destructive); }
 .research-library-card__when {
   flex: none;
@@ -369,7 +369,7 @@
   display: block;
   height: 100%;
   border-radius: var(--radius-pill);
-  background: oklch(0.8 0.13 75);
+  background: var(--color-warning);
 }
 .research-library-card[data-mission-status="failed"] .research-library-card__progress i {
   background: var(--destructive);
@@ -404,49 +404,37 @@
 }
 .research-library-card__run:hover { text-decoration: underline; }
 
-/* ── Rows variant (design 1278–1292): one ellipsized line per artifact. ── */
+/* The title anchors each record while state and source remain adjacent. */
+.research-library-card__title {
+  align-self: flex-start;
+  text-align: start;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+  line-height: var(--leading-normal);
+  overflow-wrap: anywhere;
+}
+.research-library-card__title:hover { text-decoration: underline; }
+.research-library-card__source { font-size: var(--text-sm); color: var(--text-secondary); }
+.research-library-card > .research-desk-artifact__actions { order: 1; flex-wrap: wrap; margin-block-start: auto; }
 .research-library__grid[data-view="rows"] .research-library-card {
-  flex-direction: row;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-4);
   align-items: center;
-  gap: 14px;
-  padding: var(--space-2) 14px;
 }
-.research-library__grid[data-view="rows"] .research-library-card__head {
-  flex: none;
-  min-width: 210px;
-  justify-content: flex-start;
-}
-.research-library__grid[data-view="rows"] .research-library-card__when { display: none; }
-.research-library__grid[data-view="rows"] .research-library-card__title {
-  flex: none;
-  max-width: 300px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--text-base);
-}
-.research-library__grid[data-view="rows"] .research-library-card__summary {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  display: block;
-  font-size: var(--text-xs);
-}
-.research-library__grid[data-view="rows"] .research-library-card__progress {
-  flex: none;
-  width: 80px;
-}
-.research-library__grid[data-view="rows"] .research-library-card__meta {
-  flex: none;
-  white-space: nowrap;
-}
-/* Rows fold the timestamp into the meta line (the head column drops it). */
-.research-library__grid[data-view="rows"] .research-library-card__meta-when { display: inline; }
-.research-library__grid[data-view="rows"] .research-library-card__actions {
-  flex: none;
-  margin-top: 0;
+.research-library__grid[data-view="rows"] .research-library-card__head { display: contents; }
+.research-library__grid[data-view="rows"] .research-library-card__source { grid-column: 3; grid-row: 1; }
+.research-library__grid[data-view="rows"] .research-library-card__when { grid-column: 4; grid-row: 1; }
+.research-library__grid[data-view="rows"] .research-library-card__summary,
+.research-library__grid[data-view="rows"] .research-library-card__meta,
+.research-library__grid[data-view="rows"] .research-library-card__progress { display: none; }
+.research-library__grid[data-view="rows"] .research-desk-artifact__actions { grid-column: 1 / -1; }
+@container research-desk (max-width: 45rem) {
+  .research-library__grid[data-view="rows"] .research-library-card { grid-template-columns: minmax(0, 1fr) auto; }
+  .research-library__grid[data-view="rows"] .research-library-card__source,
+  .research-library__grid[data-view="rows"] .research-library-card__when { grid-row: 2; grid-column: auto; }
 }
 
 /* ── Empty states: honest, with a real next step. ── */

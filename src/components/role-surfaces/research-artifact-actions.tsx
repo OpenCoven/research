@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Modal } from "@opencoven/research-host/components/ui/modal";
 import { Icon } from "@opencoven/research-host/lib/icon";
@@ -28,6 +28,8 @@ type ResearchArtifactActionsProps = {
   mission: ResearchMission;
   artifact: ResearchArtifactRef;
   busy?: boolean;
+  titleEntry?: boolean;
+  relatedActions?: ReactNode;
   /** When provided and the ref is an unpublished working copy, renders the
    *  Publish action. Surfaces that must not offer publishing omit it. */
   onPublish?: (artifactKey: string) => void;
@@ -63,7 +65,7 @@ export async function fetchResearchWorkspacePath(
   }
 }
 
-export function ResearchArtifactActions({ mission, artifact, busy, onPublish }: ResearchArtifactActionsProps) {
+export function ResearchArtifactActions({ mission, artifact, busy, onPublish, titleEntry, relatedActions }: ResearchArtifactActionsProps) {
   const { announce } = useAnnouncer();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,6 +73,13 @@ export function ResearchArtifactActions({ mission, artifact, busy, onPublish }: 
   const [viewerOpen, setViewerOpen] = useState(false);
   const [readerFile, setReaderFile] = useState<ResearchMissionFile | null>(null);
   const [readerOpen, setReaderOpen] = useState(false);
+
+  const titleRef = useRef<HTMLButtonElement>(null);
+  const closeViewer = () => {
+    setViewerOpen(false);
+    setReaderOpen(false);
+    if (titleEntry) requestAnimationFrame(() => titleRef.current?.focus({ preventScroll: true }));
+  };
 
   const loadFile = async (): Promise<ResearchMissionFile | null> => {
     setPending(true);
@@ -135,20 +144,25 @@ export function ResearchArtifactActions({ mission, artifact, busy, onPublish }: 
     openGrimoireDoc("knowledge", artifact.knowledgeId);
   };
 
-  return (
-    <>
-      <div className="research-desk-artifact__actions">
+  const primaryAction = (
         <button
           type="button"
-          className="research-desk-artifact__open focus-ring"
+          className={titleEntry ? "research-library-card__title focus-ring" : "research-desk-artifact__open focus-ring"}
+          ref={titleRef}
           onClick={view}
           disabled={Boolean(busy)}
           aria-busy={pending}
           aria-label={`View ${artifact.title}`}
         >
-          <Icon name="ph:file-text" width={14} height={14} aria-hidden />
-          View
+          {titleEntry ? artifact.title : <><Icon name="ph:file-text" width={14} height={14} aria-hidden /> View</>}
         </button>
+  );
+
+  return (
+    <>
+      {titleEntry && primaryAction}
+      <div className="research-desk-artifact__actions">
+        {!titleEntry && primaryAction}
         <button
           type="button"
           className="research-desk-artifact__open focus-ring"
@@ -183,13 +197,14 @@ export function ResearchArtifactActions({ mission, artifact, busy, onPublish }: 
             Publish
           </button>
         ) : null}
+        {relatedActions}
       </div>
       {error ? (
         <p role="alert" className="research-desk-artifact__error">{error}</p>
       ) : null}
       <Modal
         open={viewerOpen}
-        onClose={() => setViewerOpen(false)}
+        onClose={closeViewer}
         breadcrumb={["Research", viewing?.fileName ?? artifact.title]}
         wide
       >
@@ -205,7 +220,7 @@ export function ResearchArtifactActions({ mission, artifact, busy, onPublish }: 
           artifact={artifact}
           markdown={readerFile.content}
           sourceLedger={readerFile.sourceLedger}
-          onClose={() => setReaderOpen(false)}
+          onClose={closeViewer}
           onRetrySources={retryReaderSources}
           onPublish={onPublish ? () => onPublish(artifact.key) : undefined}
         />

@@ -186,19 +186,13 @@ export function ResearchMissionList({
   return (
     <nav className="research-mission-nav" aria-label="Research missions">
       <div className="research-mission-nav__head">
-        <span>Runs</span>
-        <span className="research-mission-nav__count">{nonArchivedCount}</span>
         {onCollapse ? (
-          <button
-            type="button"
-            className="research-mission-nav__collapse focus-ring"
-            aria-label="Collapse the run queue"
-            title="Collapse the run queue"
-            onClick={onCollapse}
-          >
-            <Icon name="ph:sidebar-simple" width={14} height={14} aria-hidden />
-          </button>
-        ) : null}
+          <Button variant="ghost" className="research-inner-rail__heading research-mission-nav__collapse"
+            aria-expanded={true} aria-label="Collapse the run queue" onClick={onCollapse}>
+            Runs <span className="research-mission-nav__count">{nonArchivedCount}</span>
+            <Icon name="ph:sidebar-simple" width={16} aria-hidden />
+          </Button>
+        ) : <span>Runs · {nonArchivedCount}</span>}
       </div>
       {checkpointMissions.length > 0 ? (
         <p className="research-mission-nav__waiting" role="status">

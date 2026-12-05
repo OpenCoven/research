@@ -1508,3 +1508,10 @@
   line-height: 1.5;
   color: var(--text-muted);
 }
+
+.research-res__head { position: sticky; inset-block-start: calc(-1 * var(--space-5)); padding-block: var(--space-2); align-items: center; background: var(--bg-base); z-index: 1; }
+.research-res__head > button { margin-inline-start: auto; }
+.research-import-preview { padding: 0; margin: 0; list-style: none; max-height: 12rem; overflow-y: auto; }
+.research-import-preview li { display: flex; justify-content: space-between; gap: var(--space-3); padding-block: var(--space-2); border-block-end: 1px solid var(--border); font-size: var(--text-xs); }
+.research-import-preview li span { overflow-wrap: anywhere; }
+.research-import-preview li strong { flex: none; }
