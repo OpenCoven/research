@@ -156,6 +156,22 @@ test("sources file parsing rejects malformed ledgers", () => {
   assert.throws(() => parseResearchSourcesFile('[{"id":"bad"}]'), /sources\.json source 1/);
 });
 
+test("repository ledger rows preserve citations and distinguish duplicate evidence", () => {
+  const repo = { repository: "example/project", path: "docs/design.md", revision: "abc", url: "https://example.org/docs/design" };
+  const [used, duplicate] = parseResearchSourcesFile(JSON.stringify([
+    { ...repo, id: "s1", status: "used", finding: "A reproducible result." },
+    { ...repo, id: "s2", status: "duplicate", observation: "Same measurement.", evidence: "Appendix A" },
+  ]));
+  assert.equal(used.title, "example/project / docs/design.md");
+  assert.equal(used.claim, "A reproducible result.");
+  assert.equal(used.localPath, undefined);
+  assert.equal(duplicate.status, "rejected");
+  assert.match(duplicate.note!, /duplicate.*Appendix A.*abc/i);
+  for (const invalid of [null, { ...repo, id: "s1", url: "file:///private/a" }]) {
+    assert.throws(() => parseResearchSourcesFile(JSON.stringify([invalid])), /sources.json source 1/);
+  }
+});
+
 // cave-10kr8. The ledger is written by an AGENT, and the iteration prompt tells
 // it to read/write sources.json without pinning a top-level shape — so a model
 // that wraps the list in `{ mission, updated, sources, … }` is following the

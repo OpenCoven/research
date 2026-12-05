@@ -39,6 +39,7 @@ export type SaveLinksResult = {
   added: number;
   duplicates: number;
   failed: XArticleIngestFailure[];
+  invalid?: string[];
   error?: string;
 };
 
@@ -347,9 +348,12 @@ export function useResearchLinks() {
           && data.duplicates.every((entry) => typeof entry === "string")
           ? data.duplicates
           : null;
+        const invalid: unknown = data.invalid ?? [];
         const failed = Array.isArray(data.failed) ? data.failed.map(parseFailure) : null;
         if (
-          !added
+          !Array.isArray(invalid)
+          || !invalid.every((entry) => typeof entry === "string")
+          || !added
           || !duplicates
           || !failed
           || !added.every((link) => link !== null)
@@ -369,6 +373,7 @@ export function useResearchLinks() {
           ok: true,
           added: added.length,
           duplicates: duplicates.length,
+          invalid,
           failed,
         };
       } catch {

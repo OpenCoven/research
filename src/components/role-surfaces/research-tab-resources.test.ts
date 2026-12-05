@@ -279,7 +279,7 @@ test("batch save feedback uses resource vocabulary and preserves duplicate-only 
   assert.match(source, /Saved \$\{result\.added\}[\s\S]{0,160}resource/);
   assert.match(
     source,
-    /if \(result\.added > 0\)[\s\S]*setDraft\(\(current\) => current === submittedDraft \? "" : current\)/,
+    /if \(result\.added > 0\)[\s\S]*setDraft\(\(current\) => current === submittedDraft \? remaining\.join\("\\n"\) : current\)/,
     "a completed save only clears the batch that was actually submitted",
   );
   assert.match(
@@ -335,7 +335,7 @@ test("Resources mounts Grab from X inline without changing the five-tab host", (
     source,
     /<ResearchXSources\s+familiar=\{context\.activeFamiliar\}\s+selectedMissionId=\{selectedMission\?\.id \?\? null\}\s+onMissionAttached=\{research\.applyMission\}/,
   );
-  assert.match(source, /<ResearchXSources[\s\S]*<form className="research-res__intake"/);
+  assert.match(source, /<ResearchXSources[\s\S]*<form id="research-resource-import" className="research-res__intake"/);
 });
 
 test("X source links use theme-aware text contrast instead of the fixed research accent", () => {

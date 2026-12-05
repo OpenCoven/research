@@ -208,7 +208,7 @@ test("composer enforces the shared minimum intent requirement", () => {
 test("the plan summary pill is the bounds toggle — honest, labeled, focusing", () => {
   // One quiet pill states the whole plan (mode · iterations · minutes · sources)…
   assert.match(composer, /className="research-plan-summary"/);
-  assert.match(composer, /\{MODE_LABELS\[effectiveMode\]\} · \{bounds\.maxIterations\}/);
+  assert.match(composer, /research-mode-value[\s\S]*?MODE_LABELS\[effectiveMode\][\s\S]*?bounds\.maxIterations/);
   // …explains Auto routing in its tooltip instead of a prose chip…
   assert.match(composer, /title=\{mode === "auto" \? inferred\.reason : "Selected manually"\}/);
   // …and toggles the bounds editor with real disclosure semantics, focusing

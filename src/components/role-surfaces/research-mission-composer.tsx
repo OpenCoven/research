@@ -255,6 +255,7 @@ export function ResearchMissionComposer({
   // the plan on every keystroke) must stop clobbering it. Explicit mode picks
   // clear the latch below, so a deliberate switch still resets.
   const boundsDirtyRef = useRef(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [boundsOpen, setBoundsOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -499,6 +500,7 @@ export function ResearchMissionComposer({
   );
   const suggestAngles = () => {
     if (angleChips.length === 0) return;
+    setToolsOpen(true);
     setAngleOffset((current) => current + angleChips.length);
     announce("Suggested new research angles.");
   };
@@ -582,8 +584,8 @@ export function ResearchMissionComposer({
         announce(result.error);
         return;
       }
-      setBoundedIntent("");
-      announce(`Started ${result.mission.title}.`);
+      if (result.mission.status !== "failed") setBoundedIntent("");
+      announce(`${result.mission.title}. Run status: ${result.mission.status}.`);
     } catch {
       setError("Research could not start. Check the runtime and try again.");
       announce("Research could not start.");
@@ -592,7 +594,6 @@ export function ResearchMissionComposer({
     }
   };
 
-  const manual = mode !== "auto";
   const focusIntent = () => requestAnimationFrame(() => intentBoxRef.current?.focus());
 
   return (
@@ -683,25 +684,6 @@ export function ResearchMissionComposer({
           </div>
         ) : null}
 
-        {angleChips.length === 0 ? null : (
-          <div className="research-intake__angles" role="group" aria-label="Suggested angles">
-            {angleChips.map((chip) => (
-              <button
-                key={chip.title}
-                type="button"
-                className="research-intake__angle"
-                // The seed is a whole pasted prompt, so the full text is the
-                // tooltip and the pill carries a headline. Rendering the seed
-                // raw put "## Report topic **…" markdown on the chip.
-                title={chip.title}
-                onClick={() => setBoundedIntent(chip.brief)}
-              >
-                {summarizeRecommendationTitle(chip.title)}
-              </button>
-            ))}
-          </div>
-        )}
-
         {briefShown ? (
           <div className="research-brief" role="group" aria-label="Assembled brief">
             <div className="research-brief__head">
@@ -778,7 +760,28 @@ export function ResearchMissionComposer({
           </div>
         ) : null}
 
-        <div className="research-intake__footer">
+        {toolsOpen && (
+          <section id="research-writing-tools" className="research-writing-tools" aria-label="Writing tools">
+        {angleChips.length === 0 ? null : (
+          <div className="research-intake__angles" role="group" aria-label="Suggested angles">
+            {angleChips.map((chip) => (
+              <button
+                key={chip.title}
+                type="button"
+                className="research-intake__angle"
+                // The seed is a whole pasted prompt, so the full text is the
+                // tooltip and the pill carries a headline. Rendering the seed
+                // raw put "## Report topic **…" markdown on the chip.
+                title={chip.title}
+                onClick={() => setBoundedIntent(chip.brief)}
+              >
+                {summarizeRecommendationTitle(chip.title)}
+              </button>
+            ))}
+          </div>
+        )}
+
+            <div className="research-writing-tools__actions">
           <button
             type="button"
             className="research-improve focus-ring"
@@ -794,7 +797,7 @@ export function ResearchMissionComposer({
               promptEnhance.enhance();
             }}
           >
-            {improving ? "✦ Stop improving" : "✦ Improve"}
+            {improving ? "Stop improving" : "Improve"}
           </button>
           <button
             type="button"
@@ -802,7 +805,7 @@ export function ResearchMissionComposer({
             title="Structure the question: goal, constraints, deliverable, sources"
             onClick={() => setBuilderOpen(true)}
           >
-            ✦ Prompt builder
+            Prompt builder
           </button>
           {recommendations.length > 0 ? (
             <button
@@ -812,7 +815,7 @@ export function ResearchMissionComposer({
               title="Prompts derived from your runs"
               onClick={() => setRecsOpen((open) => !open)}
             >
-              ⚡ Recommendations
+              Recommendations
             </button>
           ) : null}
           {angleSeeds.length > 0 ? (
@@ -821,6 +824,12 @@ export function ResearchMissionComposer({
             </button>
           ) : null}
           <ResearchPromptStrengthMeter strength={strength} showMissing={trimmedIntent.length > 0} />
+            </div>
+          </section>
+        )}
+        <div className="research-intake__footer">
+          <Button type="button" variant="secondary" size="sm" aria-controls="research-writing-tools"
+            aria-expanded={toolsOpen} onClick={() => setToolsOpen(!toolsOpen)}>Writing tools</Button>
           <Button
             type="submit"
             variant="primary"
@@ -938,14 +947,7 @@ export function ResearchMissionComposer({
       />
 
       <div className="research-intake__modes">
-        <div className="research-intake__modes-head">
-          <h3>Research mode</h3>
-          <span className="research-intake__modes-note">
-            {manual
-              ? `You chose ${MODE_LABELS[effectiveMode]} — this run will use it.`
-              : `Auto selected ${MODE_LABELS[effectiveMode]} from the prompt.`}
-          </span>
-        </div>
+        <h3>Research mode</h3>
         <div className="research-mode-picker">
           <StandardSelect<"auto" | ResearchMissionMode>
             label="Research mode"
@@ -953,10 +955,14 @@ export function ResearchMissionComposer({
             onChange={setMode}
             className="research-mode-picker__select"
             popoverClassName="research-mode-picker__popover"
+            renderValue={() => <span className="research-mode-value">
+              <strong>{mode === "auto" ? "Auto · " : ""}{MODE_LABELS[effectiveMode]}</strong>
+              <span>{bounds.maxIterations} {bounds.maxIterations === 1 ? "pass" : "passes"} · {bounds.wallClockMinutes} min · {bounds.sourceTarget} sources</span>
+            </span>}
             options={[
               {
                 value: "auto",
-                label: `Auto · ${MODE_LABELS[effectiveMode]}`,
+                label: `Auto · ${MODE_LABELS[inferred.mode]}`,
                 detail: inferred.reason,
               },
               ...RESEARCH_MISSION_MODES.map((value) => ({
@@ -966,12 +972,6 @@ export function ResearchMissionComposer({
               })),
             ]}
           />
-          <div className="research-mode-picker__summary" data-auto={!manual}>
-            <span className="research-mode-picker__state">{manual ? "Selected" : "Auto pick"}</span>
-            <strong>{MODE_LABELS[effectiveMode]}</strong>
-            <span>{MODE_DESCRIPTIONS[effectiveMode]}</span>
-            <code>{modeCardMeta(effectiveMode)}</code>
-          </div>
         </div>
       </div>
 
@@ -986,7 +986,7 @@ export function ResearchMissionComposer({
           aria-controls="research-bounds-editor"
           onClick={() => (boundsOpen ? setBoundsOpen(false) : focusBound("research-bound-minutes"))}
         >
-          {MODE_LABELS[effectiveMode]} · {bounds.maxIterations} iteration{bounds.maxIterations === 1 ? "" : "s"} · {bounds.wallClockMinutes} min · {bounds.sourceTarget} sources · {HARNESS_LABELS[harness] ?? harness}{model.trim() ? ` (${model.trim()})` : ""}
+          Edit limits and runtime · {HARNESS_LABELS[harness] ?? harness}{model.trim() ? ` (${model.trim()})` : ""}
         </button>
       </div>
 
@@ -1083,7 +1083,7 @@ export function ResearchMissionComposer({
 
       {!daemonRunning ? (
         <p className="research-runtime-note">
-          The local daemon is offline. Travel mode may queue this mission; otherwise it will stay retryable.
+          Reconnect the runtime to start research. Your question stays here if the request fails.
         </p>
       ) : null}
       {error ? <p id="research-mission-error" className="research-mission-error" role="alert">{error}</p> : null}

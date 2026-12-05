@@ -34,7 +34,6 @@ import { MarkdownBlock } from "@opencoven/research-host/components/message-bubbl
 import { Button } from "@opencoven/research-host/components/ui/button";
 import { Modal } from "@opencoven/research-host/components/ui/modal";
 import { formatDate, useDateTimePrefs } from "@opencoven/research-host/lib/datetime-format";
-import { openGrimoireDoc } from "@opencoven/research-host/lib/grimoire-link";
 import { Icon } from "@opencoven/research-host/lib/icon";
 import {
   isAutoresearchSnapshot,
@@ -52,6 +51,7 @@ import {
 import { relativeTime } from "@opencoven/research-host/lib/relative-time";
 import { useMinuteTick } from "@opencoven/research-host/lib/use-minute-tick";
 import type { ResearchTabProps } from "./researcher-surface.tsx";
+import { pickGenerationSourceArtifact } from "../../lib/research-generation-source.ts";
 import { ResearchArtifactActions } from "./research-artifact-actions.tsx";
 
 // ── Cards / rows view preference (persisted, SSR-guarded) ────────────────────
@@ -194,11 +194,11 @@ const PROGRESS_PHRASES: Partial<Record<ResearchMissionStatus, string>> = {
 
 type KickerTone = "accent" | "muted" | "warn" | "err";
 
-function entryKicker(entry: LibraryEntry): { text: string; tone: KickerTone } {
+function entryKicker(entry: LibraryEntry, connected: boolean): { text: string; tone: KickerTone } {
   const { artifact, mission, type } = entry;
   const kind = KIND_LABELS[artifact.kind];
   if (type === "progress") {
-    const phrase = PROGRESS_PHRASES[mission.status] ?? mission.status;
+    const phrase = !connected && mission.status === "running" ? "last recorded running" : PROGRESS_PHRASES[mission.status] ?? mission.status;
     return {
       text: `${kind} · draft v${artifact.iteration} · ${phrase}`,
       tone: mission.status === "failed" ? "err" : "warn",
@@ -250,7 +250,7 @@ type AutoresearchDocument = {
   error: string | null;
 };
 
-export function ResearchTabLibrary({ research, onNavigate }: ResearchTabProps) {
+export function ResearchTabLibrary({ research, context, onNavigate }: ResearchTabProps) {
   // Relative stamps and the ticker's budget reading advance between polls.
   useMinuteTick();
   const dateTimePrefs = useDateTimePrefs();
@@ -427,7 +427,7 @@ export function ResearchTabLibrary({ research, onNavigate }: ResearchTabProps) {
       {tickerMission ? (
         <div className="research-library__ticker" role="status">
           <i className="research-library__ticker-dot" aria-hidden />
-          <strong>Running now:</strong>
+          <strong>{context.runtimeState.daemonRunning ? "Running now:" : "Last known run:"}</strong>
           <span className="research-library__ticker-line">{tickerLine}</span>
           <button
             type="button"
@@ -632,7 +632,7 @@ export function ResearchTabLibrary({ research, onNavigate }: ResearchTabProps) {
               <ul className="research-library__grid" data-view={view}>
                 {visible.map((entry) => {
                   const { artifact, mission, type } = entry;
-                  const kicker = entryKicker(entry);
+                  const kicker = entryKicker(entry, context.runtimeState.daemonRunning);
                   const when = relativeTime(artifact.updatedAt) || "just now";
                   const progressPct = type === "progress"
                     ? Math.max(0, Math.min(100, Math.round(
@@ -646,6 +646,10 @@ export function ResearchTabLibrary({ research, onNavigate }: ResearchTabProps) {
                       data-type={type}
                       data-mission-status={mission.status}
                     >
+                      <ResearchArtifactActions mission={mission} artifact={artifact} titleEntry relatedActions={<>
+                        <Button size="xs" variant="ghost" onClick={() => onNavigate("desk", { missionId: mission.id })}>View run</Button>
+                        {pickGenerationSourceArtifact(mission)?.key === artifact.key && <Button size="xs" variant="ghost" onClick={() => onNavigate("studio", { missionId: mission.id })}>Draft in Studio</Button>}
+                      </>} />
                       <div className="research-library-card__head">
                         <span className="research-library-card__kicker" data-tone={kicker.tone}>
                           {kicker.text}
@@ -654,7 +658,7 @@ export function ResearchTabLibrary({ research, onNavigate }: ResearchTabProps) {
                           {when}
                         </time>
                       </div>
-                      <strong className="research-library-card__title">{artifact.title}</strong>
+                      <span className="research-library-card__source">{mission.title}</span>
                       <span className="research-library-card__summary">{entrySummary(entry)}</span>
                       {progressPct !== null ? (
                         <div
@@ -669,27 +673,6 @@ export function ResearchTabLibrary({ research, onNavigate }: ResearchTabProps) {
                         {entryMeta(entry)}
                         <span className="research-library-card__meta-when"> · {when}</span>
                       </span>
-                      <div className="research-library-card__actions">
-                        {artifact.knowledgeId ? (
-                          <Button
-                            size="xs"
-                            variant="secondary"
-                            aria-label={`Open ${artifact.title} in the Grimoire`}
-                            onClick={() => openGrimoireDoc("knowledge", artifact.knowledgeId!)}
-                          >
-                            Open
-                          </Button>
-                        ) : (
-                          <ResearchArtifactActions mission={mission} artifact={artifact} />
-                        )}
-                        <button
-                          type="button"
-                          className="research-library-card__run focus-ring"
-                          onClick={() => onNavigate("desk", { missionId: mission.id })}
-                        >
-                          View run →
-                        </button>
-                      </div>
                     </li>
                   );
                 })}

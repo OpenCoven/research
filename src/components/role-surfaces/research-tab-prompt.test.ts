@@ -37,7 +37,7 @@ test("intent keeps the shared min-length gate with aria-invalid wiring", () => {
   assert.match(composer, /"research-intent-minimum"\s*:\s*"research-plan-review"/);
   // Start failures stay visible as alerts; the daemon-offline note is honest.
   assert.match(composer, /role="alert"/);
-  assert.match(composer, /The local daemon is offline\./);
+  assert.match(composer, /Reconnect the runtime to start research/);
   assert.match(composer, /daemonRunning/);
   assert.match(promptTab, /daemonRunning=\{context\.runtimeState\.daemonRunning\}/);
 });
@@ -57,8 +57,8 @@ test("compact mode selection is backed by the real routing inference", () => {
   assert.match(composer, /value=\{mode\}/);
   assert.match(composer, /onChange=\{setMode\}/);
   assert.match(composer, /value: "auto"/);
-  assert.match(composer, /`Auto · \$\{MODE_LABELS\[effectiveMode\]\}`/);
-  assert.match(composer, /className="research-mode-picker__summary"/);
+  assert.match(composer, /`Auto · \$\{MODE_LABELS\[inferred.mode\]\}`/);
+  assert.match(composer, /className="research-mode-value"/);
   assert.doesNotMatch(composer, /className="research-mode-card"/);
   // Cross-tab navigation preselects a mode as a manual choice.
   assert.match(composer, /if \(initialMode\) setMode\(initialMode\)/);
@@ -142,7 +142,7 @@ test("Improve uses the shared agentic lifecycle in research mode", () => {
   assert.doesNotMatch(composer, /fetch\("\/api\/prompt\/enhance"/);
   // The active button becomes a stop control, while progress and result
   // actions stay beside a live message without announcing the full preview.
-  assert.match(composer, /improving \? "✦ Stop improving" : "✦ Improve"/);
+  assert.match(composer, /improving \? "Stop improving" : "Improve"/);
   assert.match(composer, /className="research-improve-status"/);
   assert.match(
     composer,
@@ -243,7 +243,7 @@ test("agentic topic recommendations are always available and include Coven sessi
   assert.doesNotMatch(promptTab, /agenticRecommendationsEnabled\s*\?/);
   assert.match(
     promptTab,
-    /Grounded in collective Coven sessions, current missions, saved sources, and relevant Vault evidence\./,
+    /Based on your runs, saved sources and Vault evidence\./,
   );
 });
 
@@ -320,12 +320,11 @@ test("suggested topics render as explicit research decision briefs", () => {
   assert.match(promptTab, /Refine mission/);
   assert.match(promptTab, /Review mission/);
   assert.match(promptTab, /Vault context is unavailable — using Research Desk evidence\./);
-  // Applying a visible action is announced; loading, empty, and route failure
-  // states stay delegated to the shared accessible card primitives.
+  // Actions on visible cards are announced.
   assert.match(promptTab, /Added ".+" to the prompt\./);
-  assert.match(promptTab, /Started mission ".+"\./);
+  assert.match(promptTab, /Run status: \$\{result\.mission\.status\}/);
   assert.match(promptTab, /Refined mission ".+"\./);
-  assert.match(promptTab, /state=\{agenticCardState/);
+  assert.match(promptTab, /recommendationItems\.length > 0 && \(/);
   assert.match(decisionCard, /Why this surfaced/);
   assert.match(decisionCard, /Evidence trail/);
   assert.match(decisionCard, /Verification and approval/);
@@ -334,7 +333,7 @@ test("suggested topics render as explicit research decision briefs", () => {
   assert.match(decisionCard, /research-topic-decision__rank-rail/);
   assert.match(decisionCard, /research-topic-decision__evidence-list/);
   assert.match(decisionCard, /research-topic-decision__footer/);
-  assert.match(promptTab, /recommendationItems\.map\(\(recommendation, index\) =>/);
+  assert.match(promptTab, /recommendationItems\.map\(\(\{ recommendation, payload \}, index\) =>/);
   assert.doesNotMatch(promptTab, /recommendationItems\.indexOf\(recommendation\)/);
   assert.match(decisionCard, /key=\{`\$\{index\}:\$\{reason\}`\}/);
   assert.match(decisionCard, /<Button[\s\S]*?\{actionLabel\}[\s\S]*?<\/Button>/);

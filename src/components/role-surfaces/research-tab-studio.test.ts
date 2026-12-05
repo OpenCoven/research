@@ -16,7 +16,8 @@ const css = readFileSync(
 const source = `${tab}\n${modals}`;
 
 test("media cards use one source of truth and gate on live readiness", () => {
-  assert.match(tab, /RESEARCH_GENERATION_CREATABLE_KINDS\.map/);
+  assert.match(tab, /formatGroups\.map/);
+  assert.match(tab, /group\.kinds\.map/);
   assert.match(tab, /getResearchGenerationReadiness/);
   assert.match(tab, /disabled=\{sources\.length === 0 \|\| !mediaReady\}/);
   assert.match(tab, /readiness\?\.podcast\.hint/);

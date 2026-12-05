@@ -234,18 +234,17 @@ function HistoricalResearchRunDetail({
           ) : null}
 
           {plan?.revisions.length ? (
-            <section
+            <details
               className="research-desk-block"
               aria-label="Run plan"
               data-research-run-projection="plan"
               data-active-stage={plan.activeStageId}
-            >
-              <div className="research-desk-block__head">
+            ><summary className="research-desk-block__head focus-ring">
                 <span className="research-desk-block__kicker">Run plan</span>
                 <span className="research-desk-block__aside">
                   {plan.hasRevision ? `${plan.revisions.length} revisions` : "Original plan"}
                 </span>
-              </div>
+              </summary>
               <ul className="research-desk-activity">
                 {plan.revisions.map((revision) => (
                   <li key={`revision-${revision.revision}`}>
@@ -275,18 +274,17 @@ function HistoricalResearchRunDetail({
                   })}
                 </ul>
               ) : null}
-            </section>
+            </details>
           ) : null}
 
           {activity.length > 0 ? (
-            <section
+            <details
               className="research-desk-block"
               aria-label="Run activity"
               data-research-run-projection="activity"
-            >
-              <div className="research-desk-block__head">
+            ><summary className="research-desk-block__head focus-ring">
                 <span className="research-desk-block__kicker">Run activity</span>
-              </div>
+              </summary>
               <ul className="research-desk-activity" data-source="canonical-research-run">
                 {activity.map((entry) => (
                   <li key={entry.id}>
@@ -295,7 +293,7 @@ function HistoricalResearchRunDetail({
                   </li>
                 ))}
               </ul>
-            </section>
+            </details>
           ) : null}
 
           {hasEvidence && evidence ? (
@@ -443,6 +441,8 @@ export function ResearchMissionDetail({
     && (missionStatus === "checkpoint" || missionStatus === "paused" || LIVE_STATUSES.has(missionStatus))
     ? "sources"
     : "artifacts";
+  const [conflictReviewId, setConflictReviewId] = useState<string | null>(null);
+  const conflictTrigger = useRef<HTMLButtonElement>(null);
   const [railTab, setRailTab] = useState<ResearchOutputTab>(defaultRailTab);
   // A mission switch re-opens the rail on that mission's default pane. Deriving
   // it during render (React's derive-state-from-props pattern) avoids painting
@@ -530,7 +530,7 @@ export function ResearchMissionDetail({
 
   if (!mission) {
     return (
-      <section className="research-mission-empty" aria-label="Research mission detail">
+      <section className="research-mission-empty workspace-empty-field" aria-label="Research mission detail">
         <Icon name="ph:detective" width={28} height={28} aria-hidden />
         <h2>Turn a question into durable knowledge.</h2>
         <p>Start with a bounded brief, landscape sweep, paper, or autoresearch loop.</p>
@@ -555,6 +555,7 @@ export function ResearchMissionDetail({
     ? `Iteration ${iteration.number} of ${mission.bounds.maxIterations}${mission.status === "completed" ? " · final" : ""}`
     : `No iteration started · ${mission.bounds.maxIterations} planned`;
   const phaseStatuses = researchPhaseStatuses(mission, PHASE_IDS);
+  const missingPhaseTrace = Boolean(iteration?.finishedAt && !iteration.steps?.some((step) => PHASE_IDS.some((id) => id === step.id)));
   const phaseMeta = researchPhaseMeta(mission, PHASE_IDS);
   // Wash width = settled phases. "Settled" counts skipped alongside succeeded:
   // a cancelled run's remaining phases are done being waited on, so a wash
@@ -934,6 +935,85 @@ export function ResearchMissionDetail({
             ) : null}
           </header>
 
+          {/* Why the run stopped reads before what to do about it. */}
+          {mission.lastError ? (
+            <div className="research-mission-stop" role="status">
+              <Icon name="ph:warning" width={14} height={14} aria-hidden />
+              <span>{mission.lastError}</span>
+              <Button
+                className="research-mission-stop__diagnostics"
+                size="xs"
+                variant="ghost"
+                leadingIcon="ph:terminal-window"
+                onClick={() => setDiagnosticsOpen(true)}
+              >
+                View diagnostics
+              </Button>
+            </div>
+          ) : iteration?.decisionReason ? (
+            <div className="research-mission-decision" role="status">
+              <span>{iteration.decision ?? "checkpoint"}</span>
+              <p>{iteration.decisionReason}</p>
+            </div>
+          ) : null}
+
+          {/* ── Checkpoint / paused: what changed + refine box.
+                Tiles derive from real data only — a tile whose datum is
+                missing is omitted, never invented. Per-iteration source
+                attribution does not exist in the mission model, so the
+                design's "+N new sources" tile ships as the honest ledger
+                total instead. ── */}
+          {isCheckpointLike ? (
+            <section className="research-desk-block" aria-label={`What changed in iteration ${iteration?.number ?? 0}`}>
+              <span className="research-desk-block__kicker">
+                What changed in iteration {iteration?.number ?? 0}
+              </span>
+              <div className="research-desk-tiles">
+                {mission.sources.length > 0 ? (
+                  <div className="research-desk-tile">
+                    <strong>{mission.sources.length}</strong>
+                    <span>sources gathered so far</span>
+                  </div>
+                ) : null}
+                {sourceCounts.conflicting > 0 ? (
+                  <button type="button" ref={conflictTrigger} className="research-desk-tile research-desk-tile--warn focus-ring"
+                    onClick={() => {
+                      setConflictReviewId(mission.id);
+                      setRailTab("sources");
+                      onOpenEvidence?.();
+                    }}>
+                    <strong>{sourceCounts.conflicting}</strong>
+                    <span>Review conflicting evidence</span>
+                  </button>
+                ) : null}
+                {draftArtifact ? (
+                  <div className="research-desk-tile">
+                    <strong>v{draftArtifact.iteration}</strong>
+                    <span>draft synthesis updated</span>
+                  </div>
+                ) : null}
+              </div>
+              {iteration?.summary ? (
+                <ClampedText className="research-desk-block__note" text={iteration.summary} />
+              ) : null}
+              {/* The sources the mission actually leaned on, rendered as
+                  citations under the synthesis (the same shared component the
+                  chat surface uses). */}
+              <CitationSources
+                citations={sourcesToCitations(mission.sources.filter((source) => source.status === "used"))}
+              />
+            </section>
+          ) : null}
+
+          {/* ── Sticky action bar: main actions left, end actions right.
+                No kbd chip — the desk has no registered shortcut to claim. ── */}
+          {actions.length > 0 ? (
+            <div className="research-mission-actions" aria-label="Research mission actions">
+              {mainActions.map(renderActionButton)}
+              <span className="research-mission-actions__spacer" aria-hidden />
+              {endActions.map(renderActionButton)}
+            </div>
+          ) : null}
           {projectionFailed ? (
             <ErrorState
               compact
@@ -968,6 +1048,7 @@ export function ResearchMissionDetail({
             className="research-desk-stepper"
             style={{ "--research-progress": `${Math.round(phaseProgress * 100)}%` } as CSSProperties}
           >
+            {missingPhaseTrace ? <p className="research-desk-stepper__no-trace">No phase activity was recorded for this iteration.</p> : <>
             <span className="research-desk-stepper__wash" aria-hidden />
             <ol className="research-desk-stepper__track" aria-label="Research progress">
               {phaseStatuses.map((status, index) => {
@@ -1011,6 +1092,7 @@ export function ResearchMissionDetail({
                 );
               })}
             </ol>
+            </>}
             <div className="research-desk-stepper__bounds">
               <dl className="research-bound-meter">
                 {researchBoundReadings(mission).map((reading) => (
@@ -1048,28 +1130,6 @@ export function ResearchMissionDetail({
               </span>
             </div>
           </div>
-
-          {/* Why the run stopped reads before what to do about it. */}
-          {mission.lastError ? (
-            <div className="research-mission-stop" role="status">
-              <Icon name="ph:warning" width={14} height={14} aria-hidden />
-              <span>{mission.lastError}</span>
-              <Button
-                className="research-mission-stop__diagnostics"
-                size="xs"
-                variant="ghost"
-                leadingIcon="ph:terminal-window"
-                onClick={() => setDiagnosticsOpen(true)}
-              >
-                View diagnostics
-              </Button>
-            </div>
-          ) : iteration?.decisionReason ? (
-            <div className="research-mission-decision" role="status">
-              <span>{iteration.decision ?? "checkpoint"}</span>
-              <p>{iteration.decisionReason}</p>
-            </div>
-          ) : null}
 
           <Modal
             open={diagnosticsOpen}
@@ -1114,20 +1174,19 @@ export function ResearchMissionDetail({
           </Modal>
 
           {projectedPlan?.revisions.length ? (
-            <section
+            <details
               className="research-desk-block"
               aria-label="Run plan"
               data-research-run-projection="plan"
               data-active-stage={projectedPlan.activeStageId}
-            >
-              <div className="research-desk-block__head">
+            ><summary className="research-desk-block__head focus-ring">
                 <span className="research-desk-block__kicker">Run plan</span>
                 <span className="research-desk-block__aside">
                   {projectedPlan.hasRevision
                     ? `${projectedPlan.revisions.length} revisions`
                     : "Original plan"}
                 </span>
-              </div>
+              </summary>
               <ul className="research-desk-activity">
                 {projectedPlan.revisions.map((revision) => (
                   <li key={`revision-${revision.revision}`}>
@@ -1162,59 +1221,15 @@ export function ResearchMissionDetail({
                   })}
                 </ul>
               ) : null}
-            </section>
-          ) : null}
-
-          {/* ── Checkpoint / paused: what changed + refine box.
-                Tiles derive from real data only — a tile whose datum is
-                missing is omitted, never invented. Per-iteration source
-                attribution does not exist in the mission model, so the
-                design's "+N new sources" tile ships as the honest ledger
-                total instead. ── */}
-          {isCheckpointLike ? (
-            <section className="research-desk-block" aria-label={`What changed in iteration ${iteration?.number ?? 0}`}>
-              <span className="research-desk-block__kicker">
-                What changed in iteration {iteration?.number ?? 0}
-              </span>
-              <div className="research-desk-tiles">
-                {mission.sources.length > 0 ? (
-                  <div className="research-desk-tile">
-                    <strong>{mission.sources.length}</strong>
-                    <span>sources gathered so far</span>
-                  </div>
-                ) : null}
-                {sourceCounts.conflicting > 0 ? (
-                  <div className="research-desk-tile research-desk-tile--warn">
-                    <strong>{sourceCounts.conflicting}</strong>
-                    <span>conflicting claims flagged</span>
-                  </div>
-                ) : null}
-                {draftArtifact ? (
-                  <div className="research-desk-tile">
-                    <strong>v{draftArtifact.iteration}</strong>
-                    <span>draft synthesis updated</span>
-                  </div>
-                ) : null}
-              </div>
-              {iteration?.summary ? (
-                <ClampedText className="research-desk-block__note" text={iteration.summary} />
-              ) : null}
-              {/* The sources the mission actually leaned on, rendered as
-                  citations under the synthesis (the same shared component the
-                  chat surface uses). */}
-              <CitationSources
-                citations={sourcesToCitations(mission.sources.filter((source) => source.status === "used"))}
-              />
-            </section>
+            </details>
           ) : null}
 
           {projectedActivity.length > 0 || isLive ? (
-            <section
+            <details
               className="research-desk-block"
               aria-label={isLive ? "Live activity" : "Run activity"}
               data-research-run-projection="activity"
-            >
-              <div className="research-desk-block__head">
+            ><summary className="research-desk-block__head focus-ring">
                 <span className="research-desk-block__kicker">
                   {isLive ? "Live activity" : "Run activity"}
                 </span>
@@ -1225,7 +1240,7 @@ export function ResearchMissionDetail({
                       : `checkpoint every ${mission.bounds.checkpointEvery} iterations`}
                   </span>
                 ) : null}
-              </div>
+              </summary>
               {projectedActivity.length > 0 ? (
                 <ul
                   className="research-desk-activity"
@@ -1260,7 +1275,7 @@ export function ResearchMissionDetail({
                   No step detail reported yet — activity appears as the iteration advances.
                 </p>
               )}
-            </section>
+            </details>
           ) : null}
 
           {hasProjectedEvidence && projectedEvidence ? (
@@ -1567,15 +1582,6 @@ export function ResearchMissionDetail({
 
           {actionError && !diagnosticsOpen ? <p className="research-mission-error" role="alert">{actionError}</p> : null}
 
-          {/* ── Sticky action bar: main actions left, end actions right.
-                No kbd chip — the desk has no registered shortcut to claim. ── */}
-          {actions.length > 0 ? (
-            <div className="research-mission-actions" aria-label="Research mission actions">
-              {mainActions.map(renderActionButton)}
-              <span className="research-mission-actions__spacer" aria-hidden />
-              {endActions.map(renderActionButton)}
-            </div>
-          ) : null}
         </div>
 
         {/* ── Right rail: one toggle (Artifacts | Sources) over a pane that
@@ -1593,17 +1599,24 @@ export function ResearchMissionDetail({
         {showEvidence ? (
           <aside className="research-desk-rail" aria-label="Run evidence and links">
             {onCollapseEvidence ? (
-              <button
-                type="button"
-                className="research-desk-rail__collapse focus-ring"
+              <Button
+                variant="ghost"
+                aria-expanded={true}
+                className="research-inner-rail__heading research-desk-rail__collapse"
                 aria-label="Back to run — collapse evidence inspector"
                 title="Back to run — collapse evidence inspector"
-                onClick={onCollapseEvidence}
+                onClick={() => {
+                  onCollapseEvidence?.();
+                  if (conflictReviewId === mission.id) {
+                    setConflictReviewId(null);
+                    requestAnimationFrame(() => conflictTrigger.current?.focus());
+                  }
+                }}
               >
-                <Icon name="ph:sidebar-simple" width={14} height={14} aria-hidden />
-              <span className="research-desk-rail__back-label">Back to run</span>
-              </button>
-            ) : null}
+                Evidence
+                <Icon name="ph:sidebar-simple" width={16} aria-hidden />
+              </Button>
+            ) : <h2 className="research-inner-rail__heading">Evidence</h2>}
             <Tabs<ResearchOutputTab>
               className="research-desk-rail__toggle"
               idPrefix="research-output"
@@ -1624,6 +1637,7 @@ export function ResearchMissionDetail({
                 onAction={onAction}
                 onOpenUrl={onOpenUrl}
                 tab={railTab}
+                inspectConflicts={conflictReviewId === mission.id}
                 hint={railHint}
                 triage={isCheckpointLike}
                 highlightLatest={isLive}

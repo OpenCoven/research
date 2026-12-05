@@ -18,6 +18,8 @@ import "../../styles/globals/surface-research-studio.css";
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Icon, type IconName } from "@opencoven/research-host/lib/icon";
+import { pickGenerationSourceArtifact } from "../../lib/research-generation-source.ts";
 import { RelativeTime } from "@opencoven/research-host/components/ui/relative-time";
 import { useAnnouncer } from "@opencoven/research-host/components/ui/live-region";
 import { usePausablePoll } from "@opencoven/research-host/lib/use-pausable-poll";
@@ -61,6 +63,17 @@ import {
   useCopyFlash,
   type StudioSourceOption,
 } from "./research-studio-modals.tsx";
+
+const formatGroups = [
+  { label: "Writing", kinds: ["blog", "slides", "thread"] },
+  { label: "Visuals", kinds: ["diagram", "infographic"] },
+  { label: "Audio and video", kinds: ["podcast", "short-video", "long-video"] },
+] as const;
+const formatIcons: Record<ResearchGenerationCreatableKind, IconName> = {
+  blog: "ph:file-text", slides: "ph:stack", thread: "ph:chat-circle-dots",
+  diagram: "ph:tree-structure", infographic: "ph:chart-bar", podcast: "ph:microphone",
+  "short-video": "ph:play", "long-video": "ph:video",
+};
 
 type StudioFilter = "all" | ResearchGenerationCreatableKind;
 
@@ -332,7 +345,9 @@ function ResearchStudioBody({ research, context, onNavigate }: ResearchTabProps)
   const effectiveSourceId =
     sourceId !== null && sources.some((source) => source.id === sourceId)
       ? sourceId
-      : (sources[0]?.id ?? null);
+      : sources.find((source) => source.id === research.selectedId)?.id ?? sources[0]?.id ?? null;
+  const sourceMission = research.missions.find((mission) => mission.id === effectiveSourceId);
+  const sourceArtifact = sourceMission ? pickGenerationSourceArtifact(sourceMission) : null;
 
   const counts = useMemo(() => {
     const byKind = new Map<StudioFilter, number>([["all", generations.length]]);
@@ -610,30 +625,6 @@ function ResearchStudioBody({ research, context, onNavigate }: ResearchTabProps)
       <header className="research-studio__header">
         <h2>Studio</h2>
         <p>Turn research into shareable drafts, grounded in each run&rsquo;s cited findings.</p>
-        {/* Provider strip: why a card is disabled, before you click it. Each
-            chip carries the readiness endpoint's own hint, so the chip and the
-            card it blocks say the same thing. */}
-        <details className="research-studio__availability">
-          <summary className="focus-ring">Media availability</summary>
-        <div
-          className="research-studio__providers"
-          role="group"
-          aria-label={describeProviderChips(providerChips)}
-        >
-          {providerChips.map((chip) => (
-            <span
-              key={chip.id}
-              className="research-studio__provider"
-              data-state={chip.state}
-              title={`${chip.name} — ${chip.detail}`}
-            >
-              <i aria-hidden />
-              {chip.name}
-              <span className="sr-only"> — {chip.detail}</span>
-            </span>
-          ))}
-        </div>
-        </details>
       </header>
 
       {readinessError ? (
@@ -673,8 +664,15 @@ function ResearchStudioBody({ research, context, onNavigate }: ResearchTabProps)
         )}
       </div>
 
-      <div className="research-studio__grid">
-        {RESEARCH_GENERATION_CREATABLE_KINDS.map((kind) => {
+      {sourceArtifact && sourceMission && (
+        <p className="research-studio__provenance">Source artifact · {sourceArtifact.title}
+          <button type="button" className="research-studio-act focus-ring" onClick={() => onNavigate("desk", { missionId: sourceMission.id })}>View run</button>
+        </p>
+      )}
+      {formatGroups.map((group) => <section className="research-studio-formats" key={group.label} aria-label={group.label}>
+        <h3>{group.label}</h3>
+        <div className="research-studio__grid">
+        {group.kinds.map((kind) => {
           const meta = studioMetaForKind(kind);
           const mediaEntry = RESEARCH_GENERATION_MEDIA_KINDS.find((entry) => entry.kind === kind);
           const mediaReady = !mediaEntry || Boolean(
@@ -702,12 +700,12 @@ function ResearchStudioBody({ research, context, onNavigate }: ResearchTabProps)
               onClick={() => openConfig(kind)}
             >
               <span className="research-studio-card__tile" aria-hidden>
-                {meta.glyph}
+                <Icon name={formatIcons[kind]} width={18} height={18} aria-hidden />
               </span>
               <span className="research-studio-card__body">
                 <span className="research-studio-card__head">
                   <strong>{meta.label}</strong>
-                  <i className="research-studio-card__format">{meta.format}</i>
+
                 </span>
                 <span className="research-studio-card__blurb">{meta.blurb}</span>
                 {hint ? (
@@ -720,6 +718,32 @@ function ResearchStudioBody({ research, context, onNavigate }: ResearchTabProps)
           );
         })}
       </div>
+
+      </section>)}
+        {/* Provider strip: why a card is disabled, before you click it. Each
+            chip carries the readiness endpoint's own hint, so the chip and the
+            card it blocks say the same thing. */}
+        <details className="research-studio__availability">
+          <summary className="focus-ring">Media availability</summary>
+        <div
+          className="research-studio__providers"
+          role="group"
+          aria-label={describeProviderChips(providerChips)}
+        >
+          {providerChips.map((chip) => (
+            <span
+              key={chip.id}
+              className="research-studio__provider"
+              data-state={chip.state}
+              title={`${chip.name} — ${chip.detail}`}
+            >
+              <i aria-hidden />
+              {chip.name}
+              <span className="sr-only"> — {chip.detail}</span>
+            </span>
+          ))}
+        </div>
+        </details>
 
       <div className="research-studio__list-head">
         <h3>Recent generations</h3>

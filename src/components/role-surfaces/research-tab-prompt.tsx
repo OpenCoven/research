@@ -25,11 +25,6 @@ import "../../styles/globals/surface-research-prompt.css";
  */
 
 import { type FocusEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  AgenticRecommendationCard,
-  type AgenticRecommendationCardState,
-} from "@opencoven/research-host/components/agentic-recommendation-card";
-import { EmptyState } from "@opencoven/research-host/components/ui/empty-state";
 import { Icon } from "@opencoven/research-host/lib/icon";
 import { useAnnouncer } from "@opencoven/research-host/components/ui/live-region";
 import {
@@ -107,6 +102,7 @@ function researchTopicPayload(
     || typeof recommendationKind !== "string"
     || !["start-mission", "refine-mission", "review-mission", "add-to-prompt", "investigate-evidence-gap"]
       .includes(recommendationKind)
+    || !recommendation.evidenceRefs.length
     || typeof payload.topic !== "string"
   ) {
     return null;
@@ -332,7 +328,9 @@ export function ResearchTabPrompt({ research, context, onNavigate, initialMode, 
 
   useEffect(() => {
     const onForeground = () => {
-      if (!document.hidden) void checkRecommendationRevision();
+      if (document.hidden) return;
+      if (agentic.state.phase === "error") agentic.refresh();
+      else void checkRecommendationRevision();
     };
     window.addEventListener("focus", onForeground);
     document.addEventListener("visibilitychange", onForeground);
@@ -340,7 +338,7 @@ export function ResearchTabPrompt({ research, context, onNavigate, initialMode, 
       window.removeEventListener("focus", onForeground);
       document.removeEventListener("visibilitychange", onForeground);
     };
-  }, [checkRecommendationRevision]);
+  }, [agentic.refresh, agentic.state.phase, checkRecommendationRevision]);
 
   const recommendationItems = agentic.state.items
     .filter((item) => item.phase !== "dismissed")
@@ -349,18 +347,12 @@ export function ResearchTabPrompt({ research, context, onNavigate, initialMode, 
       const recommendation = snapshot?.clientContextKey === recommendationContextKey
         ? snapshot.recommendations.get(item.recommendation.id)
         : undefined;
-      return recommendation ? [recommendation] : [];
+      if (!recommendation) return [];
+      const payload = researchTopicPayload(recommendation);
+      return payload ? [{ recommendation, payload }] : [];
     });
-  const agenticCardState: AgenticRecommendationCardState = agentic.state.phase === "generating"
-    || agentic.state.phase === "debouncing"
-    ? "loading"
-    : agentic.state.phase === "error"
-      ? "error"
-      : recommendationItems.length === 0
-        ? "empty"
-        : "ready";
   const reducedContext = recommendationReducedContext || recommendationItems.some(
-    (item) => item.rankReasons.includes(REDUCED_CONTEXT_REASON),
+    ({ recommendation }) => recommendation.rankReasons.includes(REDUCED_CONTEXT_REASON),
   );
 
   const activateTopic = useCallback(async (recommendation: ResearchTopicRecommendation) => {
@@ -406,7 +398,7 @@ export function ResearchTabPrompt({ research, context, onNavigate, initialMode, 
         if (!result.ok) {
           throw new Error(result.error);
         }
-        announce(`Started mission "${result.mission.title}".`);
+        announce(`${result.mission.title}. Run status: ${result.mission.status}.`);
         onNavigate("desk", { missionId: result.mission.id });
         focusResearchDesk();
         return;
@@ -448,8 +440,8 @@ export function ResearchTabPrompt({ research, context, onNavigate, initialMode, 
       <div className="research-intake__scroll">
         <div className="research-intake__column">
           <header className="research-intake__hero">
-            <h2>Turn a question into durable knowledge.</h2>
-            <p>Bounded research · checkpoints you review · findings you can export or act on.</p>
+            <h2>New research</h2>
+            <p>Ask a question and choose how far to investigate.</p>
           </header>
 
           <ResearchMissionComposer
@@ -477,20 +469,20 @@ export function ResearchTabPrompt({ research, context, onNavigate, initialMode, 
             }}
           />
 
-          <section
-            className="research-topic-recommendations"
-            aria-labelledby="research-topic-recommendations-heading"
-            onFocusCapture={(event) => {
-              if (didFocusEnterRecommendations(event)) {
-                void checkRecommendationRevision();
-              }
-            }}
-          >
+          {recommendationItems.length > 0 && (
+            <section
+              className="research-topic-recommendations"
+              aria-labelledby="research-topic-recommendations-heading"
+              onFocusCapture={(event) => {
+                if (didFocusEnterRecommendations(event)) {
+                  void checkRecommendationRevision();
+                }
+              }}
+            >
               <header className="research-topic-recommendations__header">
                 <div>
-                  <p className="research-topic-recommendations__kicker">Contextual research</p>
                   <h3 id="research-topic-recommendations-heading">Suggested next topics</h3>
-                  <p>Grounded in collective Coven sessions, current missions, saved sources, and relevant Vault evidence.</p>
+                  <p>Based on your runs, saved sources and Vault evidence.</p>
                 </div>
                 <button
                   type="button"
@@ -500,7 +492,7 @@ export function ResearchTabPrompt({ research, context, onNavigate, initialMode, 
                     announce("Refreshing suggested next topics.");
                   }}
                 >
-                  Refresh topics
+                  {agentic.state.phase === "error" ? "Retry" : "Refresh topics"}
                 </button>
               </header>
 
@@ -513,43 +505,25 @@ export function ResearchTabPrompt({ research, context, onNavigate, initialMode, 
                 <p className="research-topic-recommendations__action-error" role="alert">{topicActionError}</p>
               ) : null}
 
-              {agenticCardState === "empty" ? (
-                <EmptyState
-                  compact
-                  headline="No grounded topics yet"
-                  subtitle="Add a mission, saved source, or Vault entry, then refresh topics."
-                />
-              ) : agenticCardState !== "ready" ? (
-                <AgenticRecommendationCard
-                  state={agenticCardState}
-                  errorMessage={agentic.state.error?.message}
-                  onRetry={agentic.refresh}
-                />
-              ) : (
-                <div className="research-topic-recommendations__cards">
-                  {recommendationItems.map((recommendation, index) => {
-                    const payload = researchTopicPayload(recommendation);
-                    if (!payload) return null;
-                    const rankedRecommendation: ResearchTopicRecommendation = {
-                      ...recommendation,
-                      ordinal: index + 1,
-                    };
-                    return (
-                      <ResearchTopicDecisionCard
-                        key={rankedRecommendation.id}
-                        recommendation={rankedRecommendation}
-                        actionLabel={topicActionLabel(payload)}
-                        busy={topicActionId === rankedRecommendation.id}
-                        onAction={() => void activateTopic({
-                              ...recommendation,
-                              ordinal: rankedRecommendation.ordinal,
-                            })}
-                      />
-                    );
-                  })}
-                </div>
-              )}
-          </section>
+              <div className="research-topic-recommendations__cards">
+                {recommendationItems.map(({ recommendation, payload }, index) => {
+                  const rankedRecommendation: ResearchTopicRecommendation = {
+                    ...recommendation,
+                    ordinal: index + 1,
+                  };
+                  return (
+                    <ResearchTopicDecisionCard
+                      key={rankedRecommendation.id}
+                      recommendation={rankedRecommendation}
+                      actionLabel={topicActionLabel(payload)}
+                      busy={topicActionId === rankedRecommendation.id}
+                      onAction={() => void activateTopic(rankedRecommendation)}
+                    />
+                  );
+                })}
+              </div>
+            </section>
+          )}
         </div>
       </div>
 
@@ -663,7 +637,7 @@ export function ResearchTabPrompt({ research, context, onNavigate, initialMode, 
           <Icon name="ph:link" width={13} height={13} aria-hidden />
           Quick saves
           <span className="research-quick-saves__pill">{links.links.length}</span>
-          <span className="research-quick-saves__chev" data-open={drawerOpen} aria-hidden>▴</span>
+          <span>{drawerOpen ? "Hide" : "Show"}</span>
         </button>
         {attached.length > 0 ? (
           <span className="research-quick-saves__attached">

@@ -248,7 +248,11 @@ export function ResearcherSurface({ context }: { context: RoleSurfaceContext }) 
               type="button"
               className="research-desk__status-review focus-ring"
               title="Runs paused for your direction"
-              onClick={() => selectTabTracked("desk")}
+              onClick={() => {
+                const waiting = research.missions.find((mission) => mission.status === "checkpoint");
+                if (waiting) research.select(waiting.id);
+                selectTabTracked("desk");
+              }}
             >
               {checkpointCount} review
               <span className="sr-only">

@@ -170,13 +170,14 @@ test("Watch and View run navigate to the desk with the mission selected", () => 
   assert.match(tab, /onNavigate\("desk", \{ missionId: tickerMission\.id \}\)/);
   assert.match(tab, /onNavigate\("desk", \{ missionId: mission\.id \}\)/);
   assert.match(tab, /Watch →/);
-  assert.match(tab, /View run →/);
+  assert.match(tab, /View run/);
 });
 
 test("Open is the Grimoire jump — offered only when a knowledgeId exists, no fake exports", () => {
   // Same open path as the evidence ledger's artifact cards.
-  assert.match(tab, /openGrimoireDoc\("knowledge", artifact\.knowledgeId!\)/);
-  assert.match(tab, /\{artifact\.knowledgeId \? \(/);
+  const actions = readFileSync(new URL("./research-artifact-actions.tsx", import.meta.url), "utf8");
+  assert.match(actions, /openGrimoireDoc\("knowledge", artifact\.knowledgeId\)/);
+  assert.match(actions, /\{artifact\.knowledgeId \? \(/);
   // File access ships through the shared ResearchArtifactActions component
   // (View/Download backed by the files API); the design's ad-hoc ⤓ md / ⤓ pdf
   // buttons still must not ship on this surface.

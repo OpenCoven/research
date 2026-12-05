@@ -285,7 +285,7 @@ test("focus mode removes both rails without changing mission detail", () => {
   assert.match(css, /data-focus-mode="true"\]\s*>\s*\.research-desk-spine/);
   // And it offers no collapse controls, because there is nothing to collapse.
   assert.match(deskTab, /onCollapseEvidence=\{focusMode \? undefined :/);
-  assert.match(deskTab, /onOpenEvidence=\{focusMode \? undefined :/);
+  assert.match(deskTab, /onOpenEvidence=\{\(\) => \{\s*if \(focusMode\) toggleFocusMode\(\)/);
 });
 
 test("both desk rails resize, persist and collapse to a labelled spine", () => {

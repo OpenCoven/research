@@ -1130,3 +1130,7 @@
 }
 /* Unknown is deliberately quiet: "still checking" must not read as a fault. */
 .research-studio__provider[data-state="unknown"] { opacity: 0.7; }
+
+.research-studio-formats h3 { margin: 0 0 var(--space-2); font-size: var(--text-sm); font-weight: 600; }
+.research-studio-formats .research-studio__grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+.research-studio__provenance { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin: 0; font-size: var(--text-xs); color: var(--text-secondary); }

@@ -132,6 +132,11 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<LinkCategory | "all">("all");
   const [view, setView] = useState<ResourceView>(readStoredView);
+  const [importOpen, setImportOpen] = useState(false);
+  const importField = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (importOpen) importField.current?.focus();
+  }, [importOpen]);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
@@ -273,6 +278,20 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
     () => groupSavedLinksByUsage(visibleLinks, citedByIndex, selectedMission?.id),
     [visibleLinks, citedByIndex, selectedMission?.id],
   );
+  const batchRows = useMemo(() => {
+    const seen = new Set<string>();
+    const saved = new Set(links.map((link) => savedLinkDedupeKey(link.url)));
+    return draft.split(/\n+|,\s*(?=https?:\/\/|\n|$)/i).map((part) => part.trim()).filter(Boolean).flatMap((part) => {
+      const entry = summarizeLinkIntake(part, []);
+      if (!entry.ready.length) return [{ url: part, state: "Invalid" }];
+      return entry.ready.map(({ url }) => {
+        const key = savedLinkDedupeKey(url);
+        const state = saved.has(key) ? "Already saved" : seen.has(key) ? "Duplicate" : "Ready";
+        seen.add(key);
+        return { url, state };
+      });
+    });
+  }, [draft, links]);
   const intakeMessage = !draft.trim()
     ? "Paste links to preview the batch."
     : intake.detectedCount === 0
@@ -401,7 +420,12 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
         : ""
       }.`;
       if (result.added > 0) {
-        setDraft((current) => current === submittedDraft ? "" : current);
+        const remaining = [...new Set([
+          ...result.failed.map((failure) => failure.url),
+          ...(result.invalid ?? []),
+          ...batchRows.filter((row) => row.state === "Invalid").map((row) => row.url),
+        ])];
+        setDraft((current) => current === submittedDraft ? remaining.join("\n") : current);
       }
     }
     if (!totalSaveFailure) announce(message, "polite");
@@ -653,6 +677,10 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
         <span className="research-res__count">
           {links.length} saved · from pastes, /save, and run citations
         </span>
+        <Button size="sm" variant={links.length ? "secondary" : "primary"} aria-controls="research-resource-import"
+          aria-expanded={importOpen} onClick={() => setImportOpen(!importOpen)}>
+          {importOpen ? "Close import" : "Add resources"}
+        </Button>
       </header>
 
       {/* cave-lsj8u: src/app/api/x/ never landed, so this section's every
@@ -669,7 +697,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
         />
       ) : null}
 
-      <form className="research-res__intake" onSubmit={onSave}>
+      {importOpen && <form id="research-resource-import" className="research-res__intake" onSubmit={onSave}>
         <div className="research-res__intake-head">
           <div>
             <label htmlFor="research-resource-intake">Add resources</label>
@@ -681,6 +709,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
         </div>
         <textarea
           id="research-resource-intake"
+          ref={importField}
           className="research-res__paste focus-ring"
           rows={3}
           value={draft}
@@ -695,6 +724,9 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
           aria-describedby="research-resource-intake-help research-resource-intake-preview"
           aria-keyshortcuts="Meta+Enter Control+Enter"
         />
+        {batchRows.length > 0 && <ul className="research-import-preview" aria-label="Import preview">
+          {batchRows.map((row, index) => <li key={index}><span>{row.url}</span><strong>{row.state}</strong></li>)}
+        </ul>}
         <div className="research-res__intake-footer">
           <div
             id="research-resource-intake-preview"
@@ -729,7 +761,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
             Save resources
           </Button>
         </div>
-      </form>
+      </form>}
       {saveStatus ? (
         <p
           className="research-res__save-status"

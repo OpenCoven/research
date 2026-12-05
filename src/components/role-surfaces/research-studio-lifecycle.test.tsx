@@ -26,7 +26,7 @@ import { ResearchTabStudio } from "./research-tab-studio.tsx";
 let tree;
 function studio(familiarId) {
   return <ResearchTabStudio context={{ activeFamiliar: { id: familiarId } }}
-    research={{ missions: [{ id: `mission-${familiarId}`, title: `Research ${familiarId}` }] }} onNavigate={() => {}} />;
+    research={{ missions: [{ artifacts: [], id: `mission-${familiarId}`, title: `Research ${familiarId}` }] }} onNavigate={() => {}} />;
 }
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

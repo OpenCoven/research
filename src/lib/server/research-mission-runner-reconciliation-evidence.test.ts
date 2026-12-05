@@ -125,6 +125,26 @@ function checkpointMission(overrides: Partial<ResearchMission> = {}): ResearchMi
     ...overrides,
   };
 }
+test("an existing ledger warning recovers once without starting another iteration", async () => {
+  const existing = { id: "s1", title: "Reviewed title", sourceType: "web", status: "rejected" as const };
+  let stored = checkpointMission({ lastError: "sources.json source 1: Source id and title are required", sources: [existing] });
+  let saves = 0;
+  const runner = makeResearchMissionRunner(deps({
+    loadMission: async () => stored,
+    readSources: async () => [{ ...existing, status: "used" }, { ...existing, id: "s2", status: "used" }],
+    readMissionFile: async () => "# Findings",
+    startFlow: async () => { throw new Error("must stay paused"); },
+    saveMission: async (mission) => { saves++; stored = mission; },
+  }));
+  await runner.reconcile(stored);
+  await runner.reconcile(stored);
+  assert.equal(stored.status, "checkpoint");
+  assert.equal(stored.iterations.length, 1);
+  assert.equal(stored.lastError, undefined);
+  assert.deepEqual(stored.sources.map((source) => source.status), ["rejected", "used"]);
+  assert.equal(saves, 1);
+});
+
 test("actions reconcile a completed Flow before lifecycle validation", async () => {
   let stored = checkpointMission({
     status: "running",
