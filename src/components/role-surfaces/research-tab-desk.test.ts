@@ -246,6 +246,9 @@ test("the toolbar does not repeat the scope chips in a summary (Cave #6917)", ()
   assert.doesNotMatch(deskTab, /research-desk-toolbar__summary|need review/);
   assert.doesNotMatch(css, /\.research-desk-toolbar__summary/);
   assert.match(deskTab, /RESEARCH_ATTENTION_GROUPS\.map/);
+  // Five chips do not fit one phone row, so they wrap instead of clipping
+  // "Finished" behind a hidden scrollbar.
+  assert.match(css, /@container research-desk \(max-width: 560px\) \{[\s\S]*?\.research-desk-toolbar__scopes \{ flex-wrap: wrap; \}/);
 });
 
 test("planning missions read as active work in the runs rail", () => {

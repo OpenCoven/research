@@ -983,6 +983,8 @@
   }
   /* The view buttons keep to the right on their own row. */
   .research-desk-toolbar__search + * { margin-left: auto; }
+  /* Five scope chips do not fit one phone row; wrap rather than clip. */
+  .research-desk-toolbar__scopes { flex-wrap: wrap; }
   .research-desk-querybar__popover {
     left: var(--space-3);
     right: var(--space-3);
