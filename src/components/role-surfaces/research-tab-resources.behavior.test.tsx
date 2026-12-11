@@ -4,6 +4,7 @@ import { act, create } from "react-test-renderer";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { LiveRegionProvider } from "@opencoven/research-host-test/components/ui/live-region";
+import { StandardSelect } from "@opencoven/research-host-test/components/ui/select";
 import { sha256Digest } from "@opencoven/research-host-test/lib/research-protocol/digest";
 import { ResearchTabResources } from "./research-tab-resources.tsx";
 
@@ -258,6 +259,105 @@ test("opening a saved GitHub card automatically loads and renders its full snaps
     expect(text).toMatch(
       new RegExp(`Captured commit ${"a".repeat(40)}, resolved from main`),
     );
+  } finally {
+    if (renderer) await act(async () => renderer.unmount());
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("the run Add to run targets is named and changeable above every Add control (cave#6921)", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url === "/api/research/links") return Response.json({ ok: true, links: [savedLink] });
+    if (url === "/api/research/resources") return Response.json({ ok: true, resources: [] });
+    throw new Error(`unexpected fetch ${url}`);
+  };
+  const mission = (id: string, title: string) => ({
+    id,
+    title,
+    familiarId: "familiar_a",
+    status: "completed",
+    sources: [],
+  });
+  const first = mission("mission_a", "Vector database survey");
+  const second = mission("mission_b", "Embedded analytics benchmark");
+  const selections: string[] = [];
+  const withRuns = {
+    ...research,
+    missions: [first, second],
+    selected: first,
+    selectedId: first.id,
+    select: (id: string) => { selections.push(id); },
+  };
+
+  let renderer;
+  try {
+    await act(async () => {
+      renderer = create(
+        <LiveRegionProvider>
+          <ResearchTabResources research={withRuns} context={context} onNavigate={() => {}} />
+        </LiveRegionProvider>,
+      );
+    });
+    // Reach the picker by the primitive's own contract (its options and
+    // onChange), not by the popover markup it happens to render.
+    const picker = renderer.root.find(
+      (node) => node.type === StandardSelect && node.props.id === "research-resource-target",
+    );
+    const label = renderer.root.find((node) => node.type === "label" && node.props.htmlFor === "research-resource-target");
+    expect(label.props.children).toBe("Adding to");
+    expect(picker.props.label).toBe("Adding to");
+    expect(picker.props.value).toBe("mission_a");
+    expect(picker.props.options.map((option) => option.label)).toEqual([
+      "Vector database survey",
+      "Embedded analytics benchmark",
+    ]);
+    // The selected run's name is drawn on the trigger itself, not a tooltip.
+    const trigger = renderer.root.find(
+      (node) => node.type === "button" && node.props.id === "research-resource-target",
+    );
+    const textOf = (node) => node.children.map((child) => typeof child === "string" ? child : textOf(child)).join("");
+    expect(textOf(trigger)).toBe("Vector database survey");
+    // The primitive's aria-label names the control "Adding to"; the run is
+    // its accessible description, so assistive tech hears the target too.
+    const value = renderer.root.find((node) => node.props.id === trigger.props["aria-describedby"]);
+    expect(textOf(value)).toBe("Vector database survey");
+
+    // The target is visible before any Add: it precedes the import trigger's
+    // form and every card's "Add to run" button in document order.
+    const text = visibleText(renderer);
+    expect(text).toMatch(/Add to run/);
+    expect(text.indexOf("Adding to")).toBeGreaterThan(-1);
+    expect(text.indexOf("Adding to")).toBeLessThan(text.indexOf("Add to run"));
+    expect(text.indexOf("Adding to")).toBeLessThan(text.indexOf("Search resources"));
+
+    // Changing it moves the Desk selection the Add actions act on.
+    act(() => { picker.props.onChange("mission_b"); });
+    expect(selections).toEqual(["mission_b"]);
+  } finally {
+    if (renderer) await act(async () => renderer.unmount());
+    globalThis.fetch = originalFetch;
+  }
+
+  // With no runs there is nothing to target, so no picker is drawn.
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url === "/api/research/links") return Response.json({ ok: true, links: [savedLink] });
+    if (url === "/api/research/resources") return Response.json({ ok: true, resources: [] });
+    throw new Error(`unexpected fetch ${url}`);
+  };
+  try {
+    await act(async () => {
+      renderer = create(
+        <LiveRegionProvider>
+          <ResearchTabResources research={research} context={context} onNavigate={() => {}} />
+        </LiveRegionProvider>,
+      );
+    });
+    expect(renderer.root.findAll((node) => node.type === StandardSelect)).toHaveLength(0);
+    expect(visibleText(renderer)).not.toMatch(/Adding to/);
+    expect(visibleText(renderer)).toMatch(/Select a run to add/);
   } finally {
     if (renderer) await act(async () => renderer.unmount());
     globalThis.fetch = originalFetch;
