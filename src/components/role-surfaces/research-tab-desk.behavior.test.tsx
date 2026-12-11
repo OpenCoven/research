@@ -84,6 +84,24 @@ test("evidence starts closed and remains one action away", async () => {
   expect(renderer.root.findByType("section").props["data-evidence"]).toBe(true);
 });
 
+test("evidence starts open on a wide screen (Cave #6922)", async () => {
+  const queries: string[] = [];
+  // The component suite runs without a DOM; give the desk the media query its
+  // initialiser reads and inert listeners.
+  vi.stubGlobal("window", {
+    addEventListener() {},
+    removeEventListener() {},
+    matchMedia: (query: string) => {
+      queries.push(query);
+      return { matches: query === "(min-width: 1600px)", media: query, addEventListener() {}, removeEventListener() {} };
+    },
+  });
+  // afterEach unmounts first, then unstubs, so the stub outlives the desk.
+  const renderer = await mount(vi.fn());
+  expect(queries).toContain("(min-width: 1600px)");
+  expect(renderer.root.findByType("section").props["data-evidence"]).toBe(true);
+});
+
 test("/chat surfaces API failure and never falls back to opening the executor", async () => {
   const openSession = vi.fn();
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({

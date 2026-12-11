@@ -394,13 +394,12 @@
   transform: none;
 }
 
+/* Key-results tables share the code block's edge and scroll inside
+ * .rr-krframe rather than bleeding past the paper (Cave #6922; the same rule
+ * as Cave's document-reader wide blocks, #6726). */
 .research-reader .rr-krblock {
-  width: calc(
-    100% + var(--rr-paper-pad-inline) + var(--rr-paper-pad-inline)
-  );
-  max-width: calc(
-    100% + var(--rr-paper-pad-inline) + var(--rr-paper-pad-inline)
-  );
+  width: calc(100% - var(--research-evidence-edge-reserve));
+  max-width: calc(100% - var(--research-evidence-edge-reserve));
 }
 
 .rr-codeblock {

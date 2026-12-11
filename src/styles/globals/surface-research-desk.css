@@ -1073,6 +1073,15 @@
 .research-desk .research-studio,
 .research-desk .research-res,
 .research-desk .research-quick-saves__bar { padding-inline: var(--research-page-inset); }
+/* The Desk runs edge to edge, so its tab strip follows the Desk toolbar's
+   inset instead of the centred reading column (Cave #6922). */
+.research-desk[data-tab="desk"] .research-desk__tabs { padding-inline: var(--space-5); }
+@container research-desk (max-width: 1100px) {
+  .research-desk[data-tab="desk"] .research-desk__tabs { padding-inline: var(--space-4); }
+}
+@container research-desk (max-width: 560px) {
+  .research-desk[data-tab="desk"] .research-desk__tabs { padding-inline: var(--space-3); }
+}
 .research-intake .research-intake__column { max-width: none; }
 .research-desk__status-review { border-radius: var(--radius-md); }
 .research-desk-center > details.research-desk-block { display: block; }

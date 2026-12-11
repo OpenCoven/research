@@ -230,7 +230,7 @@ export function ResearcherSurface({ context }: { context: RoleSurfaceContext }) 
   ).length;
 
   return (
-    <div className="research-desk">
+    <div className="research-desk" data-tab={activeTab}>
       <div className="research-desk__tabs">
         <Tabs<ResearchDeskTab>
           items={tabItems}

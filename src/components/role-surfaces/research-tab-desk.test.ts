@@ -458,7 +458,9 @@ test("compact desks expose one selected pane with reachable navigation", () => {
 });
 
 test("evidence is disclosed within the detail pane when two readable columns cannot fit", () => {
-  assert.match(deskTab, /\[evidenceOpen, setEvidenceOpen\] = useState\(false\)/);
+  // Closed by default below the wide-screen query (#6922); the container query
+  // below still discloses it within the pane when two columns cannot fit.
+  assert.match(deskTab, /\[evidenceOpen, setEvidenceOpen\] = useState\(wideEvidenceDefault\)/);
   assert.match(css, /container: research-run \/ inline-size/);
   assert.match(css, /@container research-run \(max-width: 1000px\)/);
   assert.match(css, /\[data-evidence-open="true"\] > \.research-desk-center \{ display: none; \}/);
