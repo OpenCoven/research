@@ -710,6 +710,14 @@
 }
 .research-desk-block__abstract { color: var(--text-primary); }
 .research-desk-block__empty { margin: 0; font-size: var(--text-2xs); color: var(--text-muted); }
+/* A history-loading failure reads as a note, not a second error card: the
+   failed run's own Retry stays the only loud action (Cave #6918). */
+.research-desk-history-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
 
 /* Failure details stay out of the main run narrative until explicitly opened.
    The modal uses the shared focus trap; these rows only establish the compact,

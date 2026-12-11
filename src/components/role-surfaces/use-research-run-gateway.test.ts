@@ -36,7 +36,11 @@ test("Research Desk subscribes to the canonical gateway and reduces only same-ru
   assert.match(desk, /mission=\{canonicalRun\.missionDetail\}/);
   assert.match(desk, /onRetryRunGateway=\{canonicalRun\.retry\}/);
   assert.match(desk, /missionDetailAvailable=\{canonicalRun\.missionDetailAvailable\}/);
-  assert.match(detail, /headline="Couldn't load canonical run history"/);
+  // A history failure is a quiet note with its own action, never a second
+  // error card with a second Retry (Cave #6918).
+  assert.match(detail, /Couldn't load the full run history\./);
+  assert.match(detail, /Reload history/);
+  assert.doesNotMatch(detail, /headline="Couldn't load canonical run history"/);
   assert.match(detail, /headline="Couldn't load historical run"/);
   assert.match(detail, /onRetryRunGateway\?\.\(\)/);
   assert.match(detail, /data-research-run-projection="plan"/);
