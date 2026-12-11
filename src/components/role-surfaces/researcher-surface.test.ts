@@ -105,15 +105,31 @@ test("the room publishes successful live-run counts for the reactive host status
   assert.doesNotMatch(surface, /research-desk__engine/);
 });
 
-test("the review pill counts runs waiting on you and the Desk tab carries no dot (Cave #6917)", () => {
-  // One signal: the numbered pill. The tab dot repeated it without a number.
-  assert.doesNotMatch(surface, /research-desk__tab-dot|research-desk__tab-flag|deskBadge/);
-  assert.doesNotMatch(deskCss, /\.research-desk__tab-dot|\.research-desk__tab-flag/);
+test("the review pill counts runs waiting on you and the Desk tab dot is phones-only (Cave #6917)", () => {
   assert.doesNotMatch(surface, /mission\.status === "checkpoint"/);
   assert.match(surface, /const waitingCount = attention\.waiting/);
   assert.match(surface, /\{waitingCount\} waiting on you/);
   assert.match(surface, /matchesResearchMissionScope\(mission, "waiting"\)/);
   assert.doesNotMatch(surface, /\} review\b/);
+  // Decision 15a on #6910: the pill hides below 560px, so phones keep the
+  // Desk tab dot as their only signal outside the Desk. It shows only while
+  // another tab is open, and its spoken text uses the pill's words.
+  assert.match(surface, /const deskSignal = waitingCount > 0 && activeTab !== "desk"/);
+  assert.match(surface, /research-desk__tab-signal/);
+  assert.match(surface, /research-desk__tab-dot" aria-hidden/);
+  // Browsers put a space before visually hidden text in a name, so a comma
+  // would be read as "Desk , 1 waiting on you"; a spaced dash reads cleanly.
+  assert.match(surface, /sr-only"> — \{waitingCount\} waiting on you</);
+  assert.doesNotMatch(surface, /waiting at a checkpoint/);
+  // Wide layouts show the numbered pill, so the dot and its spoken text are
+  // hidden there; the same container query that hides the pill shows them.
+  assert.match(deskCss, /\.research-desk__tab-signal \{\s*display: none;/);
+  assert.match(deskCss, /\.research-desk__tab-dot \{/);
+  const phone = deskCss.slice(deskCss.indexOf("@container research-desk (max-width: 560px) {"));
+  assert.match(
+    phone.slice(0, phone.indexOf("\n}\n")),
+    /\.research-desk__status \{ display: none; \}\s*\.research-desk__tab-signal \{ display: inline; \}/,
+  );
 });
 
 test("onNavigate selects missions and routes Prompt modes per the contract", () => {

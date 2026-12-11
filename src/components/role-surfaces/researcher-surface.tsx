@@ -214,9 +214,23 @@ export function ResearcherSurface({ context }: { context: RoleSurfaceContext }) 
     if (activeTab === "prompt" && promptDraft !== null) setPromptDraft(null);
   }, [activeTab, promptMode, promptDraft]);
 
+  // Phones lose the review pill below 560px, so the Desk tab keeps a dot
+  // there while another tab is open (Cave #6917, decision 15a on #6910). The
+  // stylesheet shows it only inside the same container query that hides the
+  // pill, and its spoken text uses the pill's words: "Desk — 1 waiting on you".
+  const deskSignal = waitingCount > 0 && activeTab !== "desk";
+
   const tabItems: Array<TabItem<ResearchDeskTab>> = TAB_IDS.map((id) => ({
     id,
-    label: TAB_LABELS[id],
+    label: id === "desk" && deskSignal ? (
+      <>
+        {TAB_LABELS[id]}
+        <span className="research-desk__tab-signal">
+          <span className="research-desk__tab-dot" aria-hidden />
+          <span className="sr-only"> — {waitingCount} waiting on you</span>
+        </span>
+      </>
+    ) : TAB_LABELS[id],
   }));
 
   return (

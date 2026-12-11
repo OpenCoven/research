@@ -46,6 +46,22 @@
   background: color-mix(in oklch, var(--color-warning) 18%, transparent);
 }
 
+/* ── Phone-only dot on the Desk tab label while a run waits on you (Cave
+   #6917). Wide layouts show the numbered review pill instead, so the dot and
+   its sr-only text stay hidden until the pill hides below 560px. ── */
+.research-desk__tab-signal {
+  display: none;
+}
+.research-desk__tab-dot {
+  display: inline-block;
+  vertical-align: middle;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--research-accent);
+}
+
 /* ── Active tab panel fills the surface below the strip. ── */
 .research-desk__panel {
   display: flex;
@@ -972,8 +988,10 @@
 @container research-desk (max-width: 560px) {
   .research-desk__tabs { padding: 0 12px; }
   /* On a phone the tabs need the whole strip; the same numbers stay reachable
-     inside the Desk itself (the scope chips and the runs-rail banner). */
+     inside the Desk itself (the scope chips and the runs-rail banner), and the
+     Desk tab's dot flags a run waiting on you from the other tabs. */
   .research-desk__status { display: none; }
+  .research-desk__tab-signal { display: inline; }
   .research-tab-placeholder { padding: var(--space-4) 12px; }
   .research-desk-toolbar { padding: var(--space-2) var(--space-3); }
   .research-desk-toolbar__main { flex-wrap: wrap; }
