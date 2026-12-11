@@ -237,8 +237,8 @@ function HistoricalResearchRunDetail({
               compact
               headline="Couldn't load historical run"
               subtitle={runProjectionSource === "canonical"
-                ? "Showing the last complete generation-specific data. Current mission data remains hidden."
-                : "No generation-specific details are available. Current mission data is hidden because it belongs to another run generation."}
+                ? "Showing what was saved for this earlier run. Today's run details are hidden."
+                : "Nothing was saved for this earlier run. Today's run details are hidden because they belong to a later run."}
               actions={onRetry ? (
                 <Button size="xs" variant="secondary" onClick={onRetry}>
                   Retry
@@ -248,12 +248,12 @@ function HistoricalResearchRunDetail({
           ) : runGatewayStatus === "loading" ? (
             <p className="research-desk-block__empty" role="status">
               {runProjectionSource === "canonical"
-                ? "Loading historical run history. Showing the last complete generation-specific data."
+                ? "Loading this earlier run's history. Showing what was saved for it until it arrives."
                 : "Loading historical run history. Current mission data is hidden to keep generations separate."}
             </p>
           ) : runGatewayStatus === "reconnecting" ? (
             <p className="research-desk-block__empty" role="status">
-              Reconnecting to historical run history. Showing the last complete generation-specific data.
+              Reconnecting to this earlier run's history. Showing what was saved for it.
             </p>
           ) : null}
 
@@ -405,7 +405,7 @@ function HistoricalResearchRunDetail({
 
           {runGatewayStatus === "connected" && !hasGenerationDetails ? (
             <p className="research-desk-block__empty" role="status">
-              No generation-specific plan, evidence, or report details were recorded for this run.
+              No plan, evidence or report was saved for this run.
             </p>
           ) : null}
         </div>
@@ -535,7 +535,7 @@ export function ResearchMissionDetail({
   }, [missionId]);
 
   const retryCanonicalHistory = () => {
-    announce("Retrying canonical run history.");
+    announce("Reloading run history.");
     onRetryRunGateway?.();
   };
 
@@ -610,7 +610,7 @@ export function ResearchMissionDetail({
     ["Error", mission.lastError ?? "No current error"],
     ["Status", mission.status],
     ["Iteration", iteration ? `${iteration.number} of ${mission.bounds.maxIterations}` : "No iteration recorded"],
-    ["Control", iteration?.decisionReason ?? "No control decision recorded"],
+    ["Decide", iteration?.decisionReason ?? "No decision recorded"],
     ["Flow run", iteration?.flowRunId ?? "No flow run recorded"],
     ["Session", sessionId ?? "No session recorded"],
     [
@@ -641,17 +641,17 @@ export function ResearchMissionDetail({
   const projectionFailed = runGatewayStatus === "error" || Boolean(runGatewayError);
   const projectionNotice = (() => {
     if (runProjectionSource === "canonical" && runGatewayStatus === "loading") {
-      return "Loading canonical run history. Showing the last complete canonical history.";
+      return "Loading the latest run history. Showing the last full copy until it arrives.";
     }
     if (runProjectionSource === "canonical" && runGatewayStatus === "reconnecting") {
-      return "Reconnecting to live updates. Showing the last complete canonical history.";
+      return "Reconnecting to live updates. Showing the last full copy until they return.";
     }
     if (runProjectionSource !== "legacy") return null;
     if (runGatewayStatus === "loading") {
       return "Loading the latest run history. Showing the saved copy until it arrives.";
     }
     if (runGatewayStatus === "reconnecting") {
-      return "Reconnecting to canonical run history. Showing persisted mission data.";
+      return "Reconnecting to the run history. Showing the saved copy until it arrives.";
     }
     return null;
   })();

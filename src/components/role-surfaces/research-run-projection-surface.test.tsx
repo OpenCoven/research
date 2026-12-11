@@ -425,7 +425,7 @@ describe("Research Desk canonical projection integration", () => {
       source.onerror?.();
     });
     expect(textOf(renderer.toJSON())).toContain(
-      "Reconnecting to live updates. Showing the last complete canonical history.",
+      "Reconnecting to live updates. Showing the last full copy until they return.",
     );
     expect(textOf(renderer.toJSON())).toContain("Persisted report detail");
 
@@ -742,7 +742,7 @@ describe("Research Desk canonical projection integration", () => {
     const catchingUp = textOf(renderer.toJSON());
     expect(catchingUp).toContain("Stable generation two launch");
     expect(catchingUp).toContain(
-      "Reconnecting to live updates. Showing the last complete canonical history.",
+      "Reconnecting to live updates. Showing the last full copy until they return.",
     );
     expect(catchingUp).not.toContain("Persisted mission fallback");
     expect(catchingUp).not.toContain("Generation two completed");
@@ -920,7 +920,7 @@ describe("Research Desk canonical projection integration", () => {
     expect(reconnecting).toContain("Polled completed mission");
     expect(reconnecting).toContain("Polled completed claim");
     expect(reconnecting).toContain(
-      "Reconnecting to live updates. Showing the last complete canonical history.",
+      "Reconnecting to live updates. Showing the last full copy until they return.",
     );
     expect(reconnecting).not.toContain("Lagging running mission");
     expect(reconnecting).not.toContain("Cancel run");
@@ -976,7 +976,7 @@ describe("Research Desk canonical projection integration", () => {
     expect(loading).toContain("Archived mission truth");
     expect(loading).toContain("Archived retained claim");
     expect(loading).toContain(
-      "Loading canonical run history. Showing the last complete canonical history.",
+      "Loading the latest run history. Showing the last full copy until it arrives.",
     );
     expect(loading).not.toContain("Lagging running mission");
     expect(loading).not.toContain("Cancel run");
@@ -1592,7 +1592,7 @@ describe("Research Desk canonical projection integration", () => {
     expect(loading).toContain("Cached canonical launch");
     expect(loading).toContain("Cached evidence claim");
     expect(loading).toContain(
-      "Loading canonical run history. Showing the last complete canonical history.",
+      "Loading the latest run history. Showing the last full copy until it arrives.",
     );
 
     await act(async () => renderer.unmount());
