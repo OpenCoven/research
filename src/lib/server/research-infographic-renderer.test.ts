@@ -35,7 +35,7 @@ test("infographic svg carries every stat with XML escaping", () => {
 
 test("infographic svg uses the concrete Coven render palette", () => {
   const svg = infographicToSvg({ title: "T", sourceTitle: "S", stats });
-  assert.match(svg, new RegExp(COVEN_INFOGRAPHIC_RENDER_PALETTE.accent.replace("#", "#")));
+  assert.ok(svg.includes(COVEN_INFOGRAPHIC_RENDER_PALETTE.accent));
   assert.ok(svg.includes(COVEN_INFOGRAPHIC_RENDER_PALETTE.background));
   assert.ok(svg.includes(COVEN_INFOGRAPHIC_RENDER_PALETTE.card));
   // Sharp's librsvg silently renders oklch() fills as black; every color in
