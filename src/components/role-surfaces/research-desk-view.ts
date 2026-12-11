@@ -51,11 +51,9 @@ export function researchAttentionGroup(
 
 export type ResearchMissionScope = "all" | ResearchAttentionGroupId;
 
-export type ResearchMissionGroupId =
-  | "needs-review"
-  | "in-progress"
-  | "recent"
-  | "archived";
+/** Run-list sections: one per attention group, plus Archived, which the rail
+ *  keeps behind its own disclosure even though it counts as Finished. */
+export type ResearchMissionGroupId = ResearchAttentionGroupId | "archived";
 
 export type ResearchMissionGroup = {
   id: ResearchMissionGroupId;
@@ -97,26 +95,17 @@ export function researchMissionScopeCounts(
 export function groupResearchMissions(
   missions: ResearchMission[],
 ): ResearchMissionGroup[] {
-  // Rail sections are ordered by priority: runs waiting on you or failed come
-  // first, then the ones still running.
-  const review = missions.filter((mission) =>
-    matchesResearchMissionScope(mission, "waiting")
-    || matchesResearchMissionScope(mission, "failed"));
-  const progress = missions.filter((mission) =>
-    matchesResearchMissionScope(mission, "running"));
-  const archived = missions.filter((mission) =>
-    mission.status === "archived");
-  const assignedIds = new Set(
-    [...review, ...progress, ...archived].map(({ id }) => id),
-  );
-  const recent = missions.filter((mission) => !assignedIds.has(mission.id));
-
-  const groups: ResearchMissionGroup[] = [
-    { id: "needs-review", label: "Needs review", missions: review },
-    { id: "in-progress", label: "In progress", missions: progress },
-    { id: "recent", label: "Recent", missions: recent },
-    { id: "archived", label: "Archived", missions: archived },
-  ];
+  // Rail sections use the attention groups' order and words (Cave #6917), so
+  // the headings match the scope chips. Archived runs count as Finished but
+  // stay in their own collapsed section.
+  const archived = missions.filter((mission) => mission.status === "archived");
+  const groups: ResearchMissionGroup[] = RESEARCH_ATTENTION_GROUPS.map(({ id, label }) => ({
+    id,
+    label,
+    missions: missions.filter((mission) =>
+      mission.status !== "archived" && matchesResearchMissionScope(mission, id)),
+  }));
+  groups.push({ id: "archived", label: "Archived", missions: archived });
 
   return groups.filter((group) => group.missions.length > 0);
 }

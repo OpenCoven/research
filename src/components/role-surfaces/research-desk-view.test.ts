@@ -114,18 +114,46 @@ test("text filtering is case-insensitive across mission title and intent", () =>
   assert.equal(filterResearchMissionsByText(searchable, "").length, 2);
 });
 
-test("groups preserve source order inside the priority order", () => {
+test("rail sections follow the attention groups and words, archived tucked away (Cave #6917)", () => {
   const groups = groupResearchMissions(missions);
   assert.deepEqual(
     groups.map((group) => [
       group.id,
+      group.label,
       group.missions.map(({ id }) => id),
     ]),
     [
-      ["needs-review", ["checkpoint", "failed"]],
-      ["in-progress", ["running"]],
-      ["recent", ["completed"]],
+      ["running", "Running", ["running"]],
+      ["waiting", "Waiting on you", ["checkpoint"]],
+      ["failed", "Failed", ["failed"]],
+      ["finished", "Finished", ["completed"]],
+      ["archived", "Archived", ["archived"]],
+    ],
+  );
+});
+
+test("rail sections classify every status, keep source order and hide empty groups", () => {
+  const every = EVERY_STATUS.map((status) => mission(status, status));
+  assert.deepEqual(
+    groupResearchMissions(every).map((group) => [
+      group.id,
+      group.missions.map(({ id }) => id),
+    ]),
+    [
+      ["running", ["queued", "planning", "running"]],
+      ["waiting", ["checkpoint", "paused"]],
+      ["failed", ["failed"]],
+      ["finished", ["completed", "cancelled"]],
       ["archived", ["archived"]],
     ],
+  );
+  // The old "Needs review" heading grouped waiting and failed runs together.
+  assert.ok(groupResearchMissions(every).every((group) =>
+    !["needs-review", "in-progress", "recent"].includes(group.id)));
+  // A group with no runs renders no heading.
+  assert.deepEqual(
+    groupResearchMissions([mission("b", "paused"), mission("a", "running")])
+      .map((group) => group.id),
+    ["running", "waiting"],
   );
 });
