@@ -56,8 +56,12 @@ test("bounds row keeps the shared readings with not-color-only badges", () => {
 
 test("checkpoint tiles derive from real data and are omitted when missing", () => {
   // Per-iteration source attribution does not exist in the mission model, so
-  // the ledger total ships instead of an invented "+N new sources".
-  assert.match(detail, /sources gathered so far/);
+  // ledger totals ship instead of an invented "+N new sources". The used
+  // tile counts the listed sources, never every source (Cave #6918).
+  assert.match(detail, /sourceCounts\.used > 0 \? \(/);
+  assert.match(detail, /sourceCounts\.used === 1 \? "source used" : "sources used"/);
+  assert.match(detail, /label=\{`Sources used \(\$\{sourceCounts\.used\}\)`\}/);
+  assert.doesNotMatch(detail, /sources gathered so far/);
   assert.doesNotMatch(detail, /new sources gathered/);
   // Conflicting tile only renders when the count is non-zero…
   assert.match(detail, /sourceCounts\.conflicting > 0 \? \(/);

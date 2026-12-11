@@ -964,7 +964,7 @@ describe("Research Desk canonical projection integration", () => {
       source.emit("run-event", { invalid: true });
     });
     const retry = renderer.root.findAllByType("button")
-      .find((button) => textOf(button) === "Retry");
+      .find((button) => textOf(button) === "Reload history");
     expect(retry).toBeDefined();
     await act(async () => {
       retry!.props.onClick();
@@ -1573,12 +1573,12 @@ describe("Research Desk canonical projection integration", () => {
       source.emit("run-event", { invalid: true });
     });
     const failed = textOf(renderer.toJSON());
-    expect(failed).toContain("Couldn't load canonical run history");
+    expect(failed).toContain("Couldn't load the full run history.");
     expect(failed).toContain("Cached mission detail");
     expect(failed).toContain("Cached canonical launch");
     expect(failed).toContain("Cached evidence claim");
     const retry = renderer.root.findAllByType("button")
-      .find((button) => textOf(button) === "Retry");
+      .find((button) => textOf(button) === "Reload history");
     expect(retry).toBeDefined();
 
     await act(async () => {
@@ -1690,8 +1690,10 @@ describe("Research Desk canonical projection integration", () => {
     const renderer = await mount();
     const rendered = textOf(renderer.toJSON());
 
-    expect(rendered).toContain("Couldn't load canonical run history");
-    expect(rendered).toContain("Showing persisted mission data.");
+    expect(rendered).toContain("Couldn't load the full run history.");
+    // The note no longer narrates the fallback (Cave #6918); the saved
+    // mission still renders under it.
+    expect(rendered).not.toContain("persisted mission data");
     expect(rendered).toContain("Persisted mission fallback");
     expect(FakeEventSource.instances).toHaveLength(0);
 
@@ -1711,7 +1713,7 @@ describe("Research Desk canonical projection integration", () => {
     const renderer = await mount();
 
     const retry = renderer.root.findAllByType("button")
-      .find((button) => textOf(button) === "Retry");
+      .find((button) => textOf(button) === "Reload history");
     expect(retry).toBeDefined();
     expect(FakeEventSource.instances).toHaveLength(0);
 
@@ -1724,7 +1726,7 @@ describe("Research Desk canonical projection integration", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(renderer.root.findAllByType("button")
-      .some((button) => textOf(button) === "Retry")).toBe(false);
+      .some((button) => textOf(button) === "Reload history")).toBe(false);
     expect(textOf(renderer.toJSON())).toContain(
       "Loading canonical run history. Showing persisted mission data.",
     );
@@ -1756,7 +1758,7 @@ describe("Research Desk canonical projection integration", () => {
     });
 
     expect(textOf(renderer.toJSON())).toContain("Run Created");
-    expect(textOf(renderer.toJSON())).not.toContain("Couldn't load canonical run history");
+    expect(textOf(renderer.toJSON())).not.toContain("Couldn't load the full run history.");
 
     await act(async () => renderer.unmount());
     expect(source.closed).toBe(true);
@@ -1781,7 +1783,7 @@ describe("Research Desk canonical projection integration", () => {
     });
     expect(staleSource.closed).toBe(true);
     const retry = renderer.root.findAllByType("button")
-      .find((button) => textOf(button) === "Retry");
+      .find((button) => textOf(button) === "Reload history");
     expect(retry).toBeDefined();
 
     await act(async () => {

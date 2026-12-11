@@ -961,18 +961,20 @@ export function ResearchMissionDetail({
                 Tiles derive from real data only — a tile whose datum is
                 missing is omitted, never invented. Per-iteration source
                 attribution does not exist in the mission model, so the
-                design's "+N new sources" tile ships as the honest ledger
-                total instead. ── */}
+                design's "+N new sources" tile ships as ledger totals
+                instead. Every number matches something visible: the used
+                tile counts the Sources used list below, the conflicting
+                tile the conflicting rows it opens (Cave #6918). ── */}
           {isCheckpointLike ? (
             <section className="research-desk-block" aria-label={`What changed in iteration ${iteration?.number ?? 0}`}>
               <span className="research-desk-block__kicker">
                 What changed in iteration {iteration?.number ?? 0}
               </span>
               <div className="research-desk-tiles">
-                {mission.sources.length > 0 ? (
+                {sourceCounts.used > 0 ? (
                   <div className="research-desk-tile">
-                    <strong>{mission.sources.length}</strong>
-                    <span>sources gathered so far</span>
+                    <strong>{sourceCounts.used}</strong>
+                    <span>{sourceCounts.used === 1 ? "source used" : "sources used"}</span>
                   </div>
                 ) : null}
                 {sourceCounts.conflicting > 0 ? (
@@ -983,7 +985,7 @@ export function ResearchMissionDetail({
                       onOpenEvidence?.();
                     }}>
                     <strong>{sourceCounts.conflicting}</strong>
-                    <span>Review conflicting evidence</span>
+                    <span>conflicting</span>
                   </button>
                 ) : null}
                 {draftArtifact ? (
@@ -1000,6 +1002,7 @@ export function ResearchMissionDetail({
                   citations under the synthesis (the same shared component the
                   chat surface uses). */}
               <CitationSources
+                label={`Sources used (${sourceCounts.used})`}
                 citations={sourcesToCitations(mission.sources.filter((source) => source.status === "used"))}
               />
             </section>
@@ -1014,23 +1017,24 @@ export function ResearchMissionDetail({
               {endActions.map(renderActionButton)}
             </div>
           ) : null}
+          {/* A history-loading failure is quiet and names its own action:
+              the run's own failure keeps the only Retry (Cave #6918). */}
           {projectionFailed ? (
-            <ErrorState
-              compact
-              headline="Couldn't load canonical run history"
-              subtitle={runProjectionSource === "canonical"
-                ? "Showing the last complete canonical history."
-                : "Showing persisted mission data."}
-              actions={onRetryRunGateway ? (
+            <p
+              className="research-desk-block__empty research-desk-history-note"
+              role="status"
+            >
+              Couldn't load the full run history.
+              {onRetryRunGateway ? (
                 <Button
                   size="xs"
-                  variant="secondary"
+                  variant="ghost"
                   onClick={retryCanonicalHistory}
                 >
-                  Retry
+                  Reload history
                 </Button>
-              ) : undefined}
-            />
+              ) : null}
+            </p>
           ) : projectionNotice ? (
             <p
               className="research-desk-block__empty"
@@ -1086,7 +1090,9 @@ export function ResearchMissionDetail({
                     <span className="sr-only">
                       {" — "}
                       {reconciled ? status : step?.detail || status}
-                      {meta === "—" ? "" : `, ${meta}`}
+                      {/* A pending Publish reads "pending" on both lines;
+                          say it once. */}
+                      {meta === "—" || meta === status ? "" : `, ${meta}`}
                     </span>
                   </li>
                 );
