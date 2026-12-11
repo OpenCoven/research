@@ -211,12 +211,18 @@ test("autoresearch receipts stream from the local read-only API and clean up on 
   assert.doesNotMatch(tab, /method:\s*"(?:POST|PUT|PATCH|DELETE)"/);
 });
 
-test("autoresearch iterations are a collapsed region above mission artifacts", () => {
+test("deep loop iterations are a collapsed region above mission artifacts", () => {
   assert.match(tab, /<details className="research-library-autoloop">/);
+  // The mode is called Deep loop everywhere a person reads it (Cave #6919).
+  assert.match(tab, /<span>Deep loop iterations<\/span>/);
   assert.match(
     tab,
-    /<section className="research-library-autoloop__region" role="region" aria-label="Autoresearch iterations">/,
+    /<section className="research-library-autoloop__region" role="region" aria-label="Deep loop iterations">/,
   );
+  assert.doesNotMatch(tab, /Autoresearch iterations/);
+  // The live ticker's phase that waits on a person is called Decide.
+  assert.match(tab, /\["control", "Decide"\]/);
+  assert.doesNotMatch(tab, /\["control", "Control"\]/);
   const autoresearch = tab.indexOf('className="research-library-autoloop"');
   const artifacts = tab.indexOf("{artifactCount === 0");
   assert.ok(autoresearch !== -1 && artifacts !== -1 && autoresearch < artifacts);

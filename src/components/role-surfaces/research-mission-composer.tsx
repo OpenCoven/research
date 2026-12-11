@@ -125,6 +125,14 @@ export function modeCardMeta(mode: ResearchMissionMode): string {
   return `${passes} · ${bounds.wallClockMinutes} min · ${bounds.sourceTarget} sources`;
 }
 
+/** A mode option's detail: its description, then its plan meta as a second
+ *  sentence. The meta starts lowercase for the slash palette's hint line,
+ *  so the join capitalises it here (Cave #6919). */
+export function modeOptionDetail(mode: ResearchMissionMode): string {
+  const meta = modeCardMeta(mode);
+  return `${MODE_DESCRIPTIONS[mode]} ${meta.charAt(0).toUpperCase()}${meta.slice(1)}.`;
+}
+
 /** A trailing slash token opens the command palette (design logic 785–811). */
 export function matchSlashCommand(text: string): { query: string } | null {
   const match = text.match(/(^|\s)\/([a-z]*)$/i);
@@ -968,7 +976,7 @@ export function ResearchMissionComposer({
               ...RESEARCH_MISSION_MODES.map((value) => ({
                 value,
                 label: MODE_LABELS[value],
-                detail: `${MODE_DESCRIPTIONS[value]} ${modeCardMeta(value)}.`,
+                detail: modeOptionDetail(value),
               })),
             ]}
           />

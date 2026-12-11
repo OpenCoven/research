@@ -101,11 +101,35 @@ const PHASES = [
   ["gather", "Gather"],
   ["challenge", "Challenge"],
   ["synthesize", "Synthesize"],
-  ["control", "Control"],
+  // "Decide": the phase where the loop (or you, at a checkpoint) chooses
+  // what happens next. Its id stays "control" (Cave #6919).
+  ["control", "Decide"],
   ["publish", "Publish"],
 ] as const;
 
 const PHASE_IDS = PHASES.map(([id]) => id);
+
+/** Plain mode names, as the composer shows them (Cave #6919). */
+const MODE_LABELS: Record<ResearchMission["mode"], string> = {
+  brief: "Brief",
+  sweep: "Sweep",
+  paper: "Paper",
+  autoresearch: "Deep loop",
+};
+
+/** The eyebrow reads a run's status as its attention group, in the same
+ *  words as the Desk's scope chips (Cave #6917, #6919). */
+const STATUS_GROUP_LABELS: Record<ResearchMission["status"], string> = {
+  queued: "Running",
+  planning: "Running",
+  running: "Running",
+  checkpoint: "Waiting on you",
+  paused: "Waiting on you",
+  failed: "Failed",
+  completed: "Finished",
+  cancelled: "Finished",
+  archived: "Finished",
+};
 
 const ACTION_LABELS: Partial<Record<ResearchMissionAction, string>> = {
   continue: "Continue",
@@ -624,7 +648,7 @@ export function ResearchMissionDetail({
     }
     if (runProjectionSource !== "legacy") return null;
     if (runGatewayStatus === "loading") {
-      return "Loading canonical run history. Showing persisted mission data.";
+      return "Loading the latest run history. Showing the saved copy until it arrives.";
     }
     if (runGatewayStatus === "reconnecting") {
       return "Reconnecting to canonical run history. Showing persisted mission data.";
@@ -895,8 +919,8 @@ export function ResearchMissionDetail({
           <header className="research-mission-detail__header">
             <div>
               <span className="research-mission-detail__eyebrow">
-                {mission.mode} · {mission.status}
-                {iteration ? ` · iteration ${iteration.number} of ${mission.bounds.maxIterations}` : " · not started"}
+                {MODE_LABELS[mission.mode]} · {STATUS_GROUP_LABELS[mission.status]}
+                {iteration ? ` · Iteration ${iteration.number} of ${mission.bounds.maxIterations}` : " · Not started"}
                 {" · "}
                 <time dateTime={mission.updatedAt}>updated {relativeTime(mission.updatedAt) || "just now"}</time>
                 {mission.origin ? (
@@ -951,8 +975,9 @@ export function ResearchMissionDetail({
               </Button>
             </div>
           ) : iteration?.decisionReason ? (
+            // The reason only: a decision kicker here repeated the status
+            // the eyebrow already gives (Cave #6919).
             <div className="research-mission-decision" role="status">
-              <span>{iteration.decision ?? "checkpoint"}</span>
               <p>{iteration.decisionReason}</p>
             </div>
           ) : null}

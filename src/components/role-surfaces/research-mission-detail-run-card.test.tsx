@@ -166,3 +166,68 @@ describe("a failed run has exactly one Retry (Cave #6918)", () => {
     await act(async () => renderer.unmount());
   });
 });
+
+describe("the run detail speaks plain language (Cave #6919)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  test("the eyebrow names the mode and the attention group, not raw values", async () => {
+    const renderer = await mount({
+      mission: mission({
+        iterations: [{
+          number: 1,
+          status: "checkpoint",
+          decision: "checkpoint",
+          decisionReason: "Checkpoint after every pass for review.",
+        }],
+      }),
+    });
+    const eyebrow = renderer.root.find((node) => node.props?.className === "research-mission-detail__eyebrow");
+    expect(textOf(eyebrow.children)).toMatch(/^Sweep · Waiting on you · Iteration 1 of 4 · updated /);
+    // The decision reason stays; the kicker that repeated the status is gone.
+    const decision = renderer.root.find((node) => node.props?.className === "research-mission-decision");
+    expect(textOf(decision.children)).toBe("Checkpoint after every pass for review.");
+    expect(decision.findAllByType("span")).toHaveLength(0);
+    await act(async () => renderer.unmount());
+  });
+
+  test("each status reads as its attention group and Deep loop keeps its plain name", async () => {
+    const cases = [
+      ["queued", "Running"],
+      ["planning", "Running"],
+      ["running", "Running"],
+      ["checkpoint", "Waiting on you"],
+      ["paused", "Waiting on you"],
+      ["failed", "Failed"],
+      ["completed", "Finished"],
+      ["cancelled", "Finished"],
+      ["archived", "Finished"],
+    ];
+    for (const [status, group] of cases) {
+      const renderer = await mount({ mission: mission({ status, mode: "autoresearch", iterations: [] }) });
+      const eyebrow = renderer.root.find((node) => node.props?.className === "research-mission-detail__eyebrow");
+      expect(textOf(eyebrow.children)).toMatch(new RegExp(`^Deep loop · ${group} · Not started · updated `));
+      await act(async () => renderer.unmount());
+    }
+  });
+
+  test("the phase that waits on a person is called Decide", async () => {
+    const renderer = await mount({ mission: mission() });
+    const labels = renderer.root
+      .findAll((node) => node.props?.className === "research-desk-step__label")
+      .map((node) => textOf(node.children));
+    expect(labels).toEqual(["Scope", "Gather", "Challenge", "Synthesize", "Decide", "Publish"]);
+    await act(async () => renderer.unmount());
+  });
+
+  test("loading history explains the saved copy without internal terms", async () => {
+    const renderer = await mount({
+      mission: mission(),
+      runProjectionSource: "legacy",
+      runGatewayStatus: "loading",
+    });
+    const text = textOf(renderer.toJSON());
+    expect(text).toContain("Loading the latest run history. Showing the saved copy until it arrives.");
+    expect(text).not.toContain("persisted mission data");
+    await act(async () => renderer.unmount());
+  });
+});
