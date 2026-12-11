@@ -74,9 +74,10 @@ export function ResearchMissionList({
   const [archivedOpen, setArchivedOpen] = useState(false);
 
   // The amber attention line derives from the full mission set — a rail
-  // filter must never hide the fact that a run is waiting on a human.
-  const checkpointMissions = useMemo(
-    () => missions.filter((mission) => mission.status === "checkpoint"),
+  // filter must never hide the fact that a run is waiting on a human. It
+  // counts the same "Waiting on you" group as the scope chip (Cave #6917).
+  const waitingMissions = useMemo(
+    () => missions.filter((mission) => matchesResearchMissionScope(mission, "waiting")),
     [missions],
   );
 
@@ -194,14 +195,14 @@ export function ResearchMissionList({
           </Button>
         ) : <span>Runs · {nonArchivedCount}</span>}
       </div>
-      {checkpointMissions.length > 0 ? (
+      {waitingMissions.length > 0 ? (
         <p className="research-mission-nav__waiting" role="status">
-          {checkpointMissions.length} checkpoint{checkpointMissions.length === 1 ? "" : "s"} waiting
-          {checkpointMissions.length === 1 ? (
+          {waitingMissions.length} waiting on you
+          {waitingMissions.length === 1 ? (
             <>
               {" · "}
-              <time dateTime={checkpointMissions[0].updatedAt}>
-                {relativeTime(checkpointMissions[0].updatedAt) || "just now"}
+              <time dateTime={waitingMissions[0].updatedAt}>
+                {relativeTime(waitingMissions[0].updatedAt) || "just now"}
               </time>
             </>
           ) : null}

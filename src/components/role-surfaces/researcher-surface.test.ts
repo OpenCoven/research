@@ -85,7 +85,11 @@ test("the room defers engine status to the shared host", () => {
 
 test("the room publishes successful live-run counts for the reactive host status", () => {
   assert.match(surface, /useRoleSurfaceState<ResearcherState>/);
-  assert.match(surface, /researchLiveRunCount\(research\.missions\)/);
+  // The header's running count comes from the Desk's one classifier (Cave
+  // #6917), not a second host-side status list.
+  assert.match(surface, /const attention = researchMissionScopeCounts\(research\.missions\)/);
+  assert.match(surface, /const liveRunCount = attention\.running/);
+  assert.doesNotMatch(surface, /researchLiveRunCount/);
   assert.match(surface, /if \(research\.loading \|\| research\.error\) return/);
   assert.match(surface, /patch\(\{ lastLiveRunCount: liveRunCount \}\)/);
   assert.match(
@@ -101,13 +105,15 @@ test("the room publishes successful live-run counts for the reactive host status
   assert.doesNotMatch(surface, /research-desk__engine/);
 });
 
-test("desk tab flags waiting checkpoints only while the desk is not active", () => {
-  assert.match(surface, /mission\.status === "checkpoint"/);
-  assert.match(surface, /checkpointWaiting && activeTab !== "desk"/);
-  // The dot carries sr-only text so the flag is not visual-only.
-  assert.match(surface, /research-desk__tab-dot" aria-hidden/);
-  assert.match(surface, /sr-only"> — a run is waiting at a checkpoint/);
-  assert.match(deskCss, /\.research-desk__tab-dot/);
+test("the review pill counts runs waiting on you and the Desk tab carries no dot (Cave #6917)", () => {
+  // One signal: the numbered pill. The tab dot repeated it without a number.
+  assert.doesNotMatch(surface, /research-desk__tab-dot|research-desk__tab-flag|deskBadge/);
+  assert.doesNotMatch(deskCss, /\.research-desk__tab-dot|\.research-desk__tab-flag/);
+  assert.doesNotMatch(surface, /mission\.status === "checkpoint"/);
+  assert.match(surface, /const waitingCount = attention\.waiting/);
+  assert.match(surface, /\{waitingCount\} waiting on you/);
+  assert.match(surface, /matchesResearchMissionScope\(mission, "waiting"\)/);
+  assert.doesNotMatch(surface, /\} review\b/);
 });
 
 test("onNavigate selects missions and routes Prompt modes per the contract", () => {
