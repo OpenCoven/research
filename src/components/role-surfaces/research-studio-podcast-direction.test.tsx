@@ -317,11 +317,15 @@ describe("Studio podcast delivery controls", () => {
 });
 
 describe("Studio review gate", () => {
-  function renderReview(renderConfigValue: Record<string, unknown>) {
+  function renderReview(
+    renderConfigValue: Record<string, unknown>,
+    voiceNames?: ReadonlyMap<string, string>,
+  ) {
     let renderer: ReturnType<typeof create>;
     act(() => {
       renderer = create(
         createElement(GenerationReviewModal, {
+          voiceNames,
           generation: {
             id: "gen-1",
             familiarId: "nova",
@@ -371,7 +375,31 @@ describe("Studio review gate", () => {
     expect(rows.Delivery).toBeUndefined();
     expect(rows.Model).toBeUndefined();
     expect(rows.Seed).toBeUndefined();
-    expect(rows.Voice).toBe("21m00Tcm4TlvDq8ikWAM");
+    // No display name is known here, so the row stays out rather than
+    // printing the provider voice id (Cave #6919).
+    expect(rows.Voice).toBeUndefined();
+  });
+
+  test("names each voice by its display name, never its provider id (Cave #6919)", () => {
+    const config = {
+      provider: "elevenlabs",
+      voice: "21m00Tcm4TlvDq8ikWAM",
+      voices: { host: "21m00Tcm4TlvDq8ikWAM", guest: "AZnzlk1XvdvUeBnXmlld" },
+      length: "standard",
+    };
+    const named = renderReview(config, new Map([
+      ["21m00Tcm4TlvDq8ikWAM", "Rachel"],
+      ["AZnzlk1XvdvUeBnXmlld", "Domi"],
+    ]));
+    expect(named.Voice).toBe("Rachel");
+    expect(named["Host voice"]).toBe("Rachel");
+    expect(named["Guest voice"]).toBe("Domi");
+
+    // A voice with no known name leaves its row out; the others still show.
+    const partial = renderReview(config, new Map([["21m00Tcm4TlvDq8ikWAM", "Rachel"]]));
+    expect(partial.Voice).toBe("Rachel");
+    expect(partial["Guest voice"]).toBeUndefined();
+    expect(JSON.stringify(partial)).not.toContain("AZnzlk1XvdvUeBnXmlld");
   });
 
   test("refuses to name a preset for settings that are not one", () => {

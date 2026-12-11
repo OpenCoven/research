@@ -2,7 +2,8 @@
 import { act, create } from "react-test-renderer";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ poll: null, list: vi.fn(), create: vi.fn(), cancel: vi.fn(), remove: vi.fn(), readiness: vi.fn(), announce: vi.fn() }));
+const api = vi.hoisted(() => ({ poll: null, list: vi.fn(), create: vi.fn(), cancel: vi.fn(), remove: vi.fn(), readiness: vi.fn(), announce: vi.fn(), catalog: vi.fn(), reviewProps: null }));
+vi.mock("@opencoven/research-host/lib/voice/settings-client", () => ({ loadElevenLabsCatalog: api.catalog }));
 vi.mock("@opencoven/research-host/lib/research-generations", async (load) => ({
   ...await load(), listResearchGenerations: api.list,
   createResearchGeneration: api.create, cancelResearchGeneration: api.cancel, removeResearchGeneration: api.remove, getResearchGenerationReadiness: api.readiness,
@@ -12,7 +13,7 @@ vi.mock("@opencoven/research-host/components/ui/live-region", () => ({ useAnnoun
 vi.mock("@opencoven/research-host/components/ui/relative-time", () => ({ RelativeTime: () => null }));
 vi.mock("./research-studio-modals.tsx", () => ({
   GenerationConfigModal: (props) => <div data-config={props.kind}><button data-create onClick={props.onSubmit}>Create</button><button data-close onClick={props.onClose}>Close</button></div>,
-  GenerationReviewModal: () => <div data-review />,
+  GenerationReviewModal: (props) => { api.reviewProps = props; return <div data-review />; },
   GenerationViewerModal: () => null, MarkdownEditorModal: () => null, StudioMermaidDiagram: () => null,
   generationStatusText: (generation) => generation.status,
   generationTitle: (generation) => generation.sourceTitle,
@@ -33,6 +34,7 @@ beforeEach(() => {
   api.list.mockReset().mockResolvedValue({ ok: true, generations: [] });
   api.readiness.mockReset().mockResolvedValue({ ok: false });
   api.create.mockReset(); api.cancel.mockReset(); api.remove.mockReset(); api.announce.mockClear();
+  api.catalog.mockReset().mockResolvedValue({ status: "error", message: "unavailable" }); api.reviewProps = null;
 });
 afterEach(() => { act(() => tree?.unmount()); vi.unstubAllGlobals(); });
 
@@ -179,4 +181,47 @@ test("a late retry response cannot restore a generation already removed after po
   expect(tree.root.findAllByProps({ "data-generation-id": "retried" })).toHaveLength(0);
   expect(tree.root.findAllByProps({ "data-review": true })).toHaveLength(0);
   expect(api.announce).not.toHaveBeenCalled();
+});
+
+function podcastDraft(id, renderConfig) {
+  return { id, familiarId: "alpha", kind: "podcast", sourceTitle: id, sourceMissionId: "mission-alpha",
+    status: "draft", createdAt: "2026-10-11T12:00:00.000Z", renderConfig,
+    content: { kind: "podcast", script: [{ id: "s1", text: "A finding." }] } };
+}
+
+async function openReview(id) {
+  const row = tree.root.findByProps({ "data-generation-id": id });
+  const review = row.findAllByType("button").find(node => node.children.join("") === "Review draft");
+  await act(async () => { review.props.onClick(); });
+  await act(async () => { await Promise.resolve(); });
+}
+
+test("the review sheet gets display names for ElevenLabs voices, never ids (Cave #6919)", async () => {
+  api.catalog.mockResolvedValue({ status: "ready", models: [], voices: [
+    { id: "21m00Tcm4TlvDq8ikWAM", name: "Rachel" },
+    { id: "AZnzlk1XvdvUeBnXmlld", name: "AZnzlk1XvdvUeBnXmlld" },
+  ] });
+  api.list.mockResolvedValue({ ok: true, generations: [podcastDraft("eleven", {
+    provider: "elevenlabs", voice: "21m00Tcm4TlvDq8ikWAM", length: "standard",
+    voices: { host: "21m00Tcm4TlvDq8ikWAM", guest: "AZnzlk1XvdvUeBnXmlld" },
+  })] });
+  await act(async () => { tree = create(studio("alpha")); });
+  await openReview("eleven");
+  expect(api.catalog).toHaveBeenCalledTimes(1);
+  // A catalog entry named only by its id is not a display name.
+  expect([...api.reviewProps.voiceNames]).toEqual([["21m00Tcm4TlvDq8ikWAM", "Rachel"]]);
+});
+
+test("the review sheet names local voices from readiness without asking ElevenLabs", async () => {
+  api.readiness.mockResolvedValue({ ok: true, providers: {
+    local: { ready: true, voices: [{ id: "piper-amy", name: "Amy", engine: "piper" }] },
+    elevenlabs: { ready: false, defaultVoiceId: "" },
+  }, ffmpeg: { ready: true }, podcast: { ready: true }, shortVideo: { ready: true }, longVideo: { ready: true } });
+  api.list.mockResolvedValue({ ok: true, generations: [podcastDraft("local", {
+    provider: "local", voice: "piper-amy", length: "standard",
+  })] });
+  await act(async () => { tree = create(studio("alpha")); });
+  await openReview("local");
+  expect(api.catalog).not.toHaveBeenCalled();
+  expect([...api.reviewProps.voiceNames]).toEqual([["piper-amy", "Amy"]]);
 });

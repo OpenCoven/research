@@ -316,6 +316,42 @@ function ResearchStudioBody({ research, context, onNavigate }: ResearchTabProps)
     };
   }, [configKind, loadElevenLabsCatalogForStudio, mediaProvider]);
 
+  // Display names for the review sheet's voices (Cave #6919): local voices
+  // from readiness, ElevenLabs voices from its catalog. An id neither knows,
+  // or knows only by the id itself, gets no name, and the sheet omits it.
+  const reviewConfig = reviewGeneration?.renderConfig;
+  const reviewVoiceKey = reviewGeneration && reviewConfig
+    ? [reviewGeneration.id, reviewConfig.provider, reviewConfig.voice, reviewConfig.voices?.host ?? "", reviewConfig.voices?.guest ?? ""].join("\n")
+    : null;
+  const localVoices = readiness?.providers.local.voices;
+  const [reviewVoiceNames, setReviewVoiceNames] = useState<{
+    key: string;
+    names: ReadonlyMap<string, string>;
+  } | null>(null);
+  useEffect(() => {
+    if (!reviewVoiceKey) return;
+    const [, provider, ...ids] = reviewVoiceKey.split("\n");
+    const wanted = new Set(ids.filter(Boolean));
+    const names = new Map<string, string>();
+    const record = (voices: readonly { id: string; name: string }[] | undefined) => {
+      for (const voice of voices ?? []) {
+        if (wanted.has(voice.id) && voice.name && voice.name !== voice.id) names.set(voice.id, voice.name);
+      }
+    };
+    if (provider !== "elevenlabs") {
+      record(localVoices);
+      setReviewVoiceNames({ key: reviewVoiceKey, names });
+      return;
+    }
+    const controller = new AbortController();
+    void loadElevenLabsCatalog(fetch, controller.signal).then((result) => {
+      if (controller.signal.aborted) return;
+      if (result.status === "ready") record(result.voices);
+      setReviewVoiceNames({ key: reviewVoiceKey, names });
+    });
+    return () => controller.abort();
+  }, [localVoices, reviewVoiceKey]);
+
   const hasActiveMediaGeneration = generations.some((generation) =>
     !isResearchGenerationKind(generation.kind) &&
     (generation.status === "queued" || generation.status === "rendering")
@@ -1030,6 +1066,7 @@ function ResearchStudioBody({ research, context, onNavigate }: ResearchTabProps)
       {reviewGeneration ? (
         <GenerationReviewModal
           generation={reviewGeneration}
+          voiceNames={reviewVoiceNames?.key === reviewVoiceKey ? reviewVoiceNames.names : undefined}
           rendering={renderingReview}
           error={reviewError}
           onRender={renderReview}

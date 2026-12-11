@@ -517,18 +517,27 @@ export type StudioSourceOption = { id: string; title: string };
 
 export function GenerationReviewModal({
   generation,
+  voiceNames,
   onRender,
   rendering,
   error,
   onClose,
 }: {
   generation: ResearchGeneration;
+  /** Display names for the render config's voice ids. A voice without a
+   *  known name has its row left out: the sheet never prints a provider
+   *  voice id (Cave #6919). */
+  voiceNames?: ReadonlyMap<string, string>;
   onRender: () => void;
   rendering: boolean;
   error: string | null;
   onClose: () => void;
 }) {
   const content = generation.content;
+  const voiceName = (id: string | undefined) => (id ? voiceNames?.get(id) : undefined);
+  const primaryVoiceName = voiceName(generation.renderConfig?.voice);
+  const hostVoiceName = voiceName(generation.renderConfig?.voices?.host);
+  const guestVoiceName = voiceName(generation.renderConfig?.voices?.guest);
   return (
     <StudioModal
       onClose={onClose}
@@ -558,21 +567,23 @@ export function GenerationReviewModal({
                   : "ElevenLabs"}
               </dd>
             </div>
-            <div>
-              <dt>Voice</dt>
-              <dd>{generation.renderConfig.voice}</dd>
-            </div>
-            {generation.renderConfig.voices ? (
-              <>
-                <div>
-                  <dt>Host voice</dt>
-                  <dd>{generation.renderConfig.voices.host}</dd>
-                </div>
-                <div>
-                  <dt>Guest voice</dt>
-                  <dd>{generation.renderConfig.voices.guest}</dd>
-                </div>
-              </>
+            {primaryVoiceName ? (
+              <div>
+                <dt>Voice</dt>
+                <dd>{primaryVoiceName}</dd>
+              </div>
+            ) : null}
+            {hostVoiceName ? (
+              <div>
+                <dt>Host voice</dt>
+                <dd>{hostVoiceName}</dd>
+              </div>
+            ) : null}
+            {guestVoiceName ? (
+              <div>
+                <dt>Guest voice</dt>
+                <dd>{guestVoiceName}</dd>
+              </div>
             ) : null}
             {generation.renderConfig.style ? (
               <div>
