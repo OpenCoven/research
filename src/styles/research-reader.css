@@ -158,7 +158,7 @@
 }
 
 .rr-integrity {
-  max-width: min(18rem, 28cqw);
+  max-width: min(24rem, 40cqw);
   padding-left: var(--space-3);
   border-left: 1px solid var(--border-strong);
   color: var(--text-secondary);
@@ -166,6 +166,24 @@
 
 .rr-integrity--verified {
   color: var(--color-success);
+}
+
+/* The integrity warning is the one chrome label a reader has to see whole
+   (Cave #6920): it wraps onto a second line instead of truncating, and the
+   chrome title gives way first. */
+.rr-integrity,
+.rr-integrity__label {
+  white-space: normal;
+  text-overflow: clip;
+}
+
+.rr-integrity {
+  line-height: var(--leading-tight);
+  text-wrap: balance;
+}
+
+.rr-meta {
+  flex: 1 1 0;
 }
 
 .rr-integrity--candidate,
@@ -1712,11 +1730,13 @@
   }
 
   .rr-status {
-    max-width: 5rem;
+    max-width: none;
+    flex: none;
   }
 
   .rr-integrity {
-    max-width: 7rem;
+    max-width: none;
+    flex: 1 1 auto;
     padding-left: var(--space-2);
   }
 

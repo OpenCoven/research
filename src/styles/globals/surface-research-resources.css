@@ -859,7 +859,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
 }
-.research-res__nudge-mark { flex: none; font-size: 13px; color: var(--research-accent); }
+.research-res__nudge-mark { flex: none; font-size: var(--text-base); color: var(--research-accent); }
 .research-res__nudge-text { flex: 1; font-size: var(--text-sm); color: var(--text-secondary); }
 
 /* ── Detail overlay (focus-trapped dialog). ── */
@@ -931,7 +931,7 @@
 }
 .research-res-overlay__title--mono {
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 16px;
+  font-size: var(--text-lg);
 }
 .research-res-overlay__sub { font-size: var(--text-sm); line-height: 1.5; color: var(--text-muted); }
 .research-res-overlay__head-actions {
