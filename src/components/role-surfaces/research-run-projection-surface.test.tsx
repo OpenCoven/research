@@ -392,7 +392,7 @@ describe("Research Desk canonical projection integration", () => {
 
     expect(source).toBeDefined();
     expect(textOf(renderer.toJSON())).toContain(
-      "Loading canonical run history. Showing persisted mission data.",
+      "Loading the latest run history. Showing the saved copy until it arrives.",
     );
     expect(textOf(renderer.toJSON())).toContain("Persisted plan detail");
 
@@ -746,8 +746,8 @@ describe("Research Desk canonical projection integration", () => {
     );
     expect(catchingUp).not.toContain("Persisted mission fallback");
     expect(catchingUp).not.toContain("Generation two completed");
-    expect(catchingUp).toContain("brief · running");
-    expect(catchingUp).not.toContain("brief · completed");
+    expect(catchingUp).toContain("Brief · Running");
+    expect(catchingUp).not.toContain("Brief · Finished");
     expect(catchingUp).not.toContain("Advanced terminal mission");
     expect(catchingUp).not.toContain("Advanced terminal evidence");
 
@@ -766,7 +766,7 @@ describe("Research Desk canonical projection integration", () => {
     expect(caughtUp).toContain("Stable generation two launch");
     expect(caughtUp).toContain("Generation two completed");
     expect(caughtUp.match(/Generation two completed/g)).toHaveLength(1);
-    expect(caughtUp).toContain("brief · completed");
+    expect(caughtUp).toContain("Brief · Finished");
     expect(caughtUp).toContain("Advanced terminal mission");
     expect(caughtUp).toContain("Advanced terminal plan");
     expect(caughtUp).toContain("Advanced terminal claim");
@@ -952,7 +952,7 @@ describe("Research Desk canonical projection integration", () => {
       await Promise.resolve();
     });
     const archived = textOf(renderer.toJSON());
-    expect(archived).toContain("brief · archived");
+    expect(archived).toContain("Brief · Finished");
     expect(archived).toContain("Archived mission truth");
     expect(archived).toContain("Archived retained claim");
     expect(archived).toContain("Canonical generation two completed");
@@ -1728,7 +1728,7 @@ describe("Research Desk canonical projection integration", () => {
     expect(renderer.root.findAllByType("button")
       .some((button) => textOf(button) === "Reload history")).toBe(false);
     expect(textOf(renderer.toJSON())).toContain(
-      "Loading canonical run history. Showing persisted mission data.",
+      "Loading the latest run history. Showing the saved copy until it arrives.",
     );
     expect(FakeEventSource.instances).toHaveLength(0);
 

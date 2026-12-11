@@ -131,7 +131,7 @@ const PHASES = [
   ["gather", "Gather"],
   ["challenge", "Challenge"],
   ["synthesize", "Synthesize"],
-  ["control", "Control"],
+  ["control", "Decide"],
   ["publish", "Publish"],
 ] as const;
 
@@ -455,19 +455,19 @@ export function ResearchTabLibrary({ research, context, onNavigate }: ResearchTa
                 className="research-library-autoloop__caret"
                 aria-hidden
               />
-              <span>Autoresearch iterations</span>
+              <span>Deep loop iterations</span>
               <span className="research-library-autoloop__count">
                 {autoresearchRows.length}
               </span>
             </summary>
-            <section className="research-library-autoloop__region" role="region" aria-label="Autoresearch iterations">
+            <section className="research-library-autoloop__region" role="region" aria-label="Deep loop iterations">
               {autoresearchError && autoresearchRows.length === 0 ? (
                 <p className="research-library-autoloop__error" role="status">
                   {autoresearchError}
                 </p>
               ) : autoresearchRows.length === 0 ? (
                 <p className="research-library-autoloop__empty">
-                  No autoresearch iterations recorded yet.
+                  No deep loop iterations recorded yet.
                 </p>
               ) : (
                 <>
@@ -479,7 +479,7 @@ export function ResearchTabLibrary({ research, context, onNavigate }: ResearchTa
                   <div className="research-library-autoloop__scroller">
                     <table className="research-library-autoloop__table">
                       <caption className="sr-only">
-                        Autoresearch iterations, newest first
+                        Deep loop iterations, newest first
                       </caption>
                       <thead>
                         <tr>
