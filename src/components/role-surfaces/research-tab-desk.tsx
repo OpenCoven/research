@@ -95,6 +95,15 @@ function readFocusMode(familiarId: string): boolean {
   }
 }
 
+/** Wide enough that the run and the evidence rail both stay readable, so the
+ *  rail starts open there (Cave #6922). Narrower desks start with it closed. */
+const WIDE_EVIDENCE_QUERY = "(min-width: 1600px)";
+
+function wideEvidenceDefault(): boolean {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function"
+    && window.matchMedia(WIDE_EVIDENCE_QUERY).matches;
+}
+
 export function ResearchTabDesk({ research, context, onNavigate }: ResearchTabProps) {
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<ResearchMissionScope>("all");
@@ -105,7 +114,7 @@ export function ResearchTabDesk({ research, context, onNavigate }: ResearchTabPr
   const queue = useResearchPane(QUEUE_PANE);
   // The evidence rail collapses independently of focus mode: focus hides both
   // rails for reading, this keeps the queue while widening the run.
-  const [evidenceOpen, setEvidenceOpen] = useState(false);
+  const [evidenceOpen, setEvidenceOpen] = useState(wideEvidenceDefault);
   const [compactPane, setCompactPane] = useState<"queue" | "run">("run");
   const detailRef = useRef<HTMLElement>(null);
   const rail = useResearchPane(RAIL_PANE);
@@ -174,7 +183,7 @@ export function ResearchTabDesk({ research, context, onNavigate }: ResearchTabPr
     setScope("all");
     setFocusMode(readFocusMode(familiarId));
     setCompactPane("run");
-    setEvidenceOpen(false);
+    setEvidenceOpen(wideEvidenceDefault());
   }, [familiarId]);
 
   useEffect(() => {
