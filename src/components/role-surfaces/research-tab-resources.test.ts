@@ -565,3 +565,26 @@ test("the X Article reader keeps focus, selection, and overflow on the same boun
   assert.notEqual(narrowAt, -1);
   assert.match(ruleBody(".research-x-article-reader", narrowAt), /max-block-size: 44vh/);
 });
+
+test("the Add to run target is a visible, labelled run picker that moves the Desk selection (cave#6921)", () => {
+  // Same pattern as Studio's run pickers: a visible label bound to the host
+  // StandardSelect, drawn only when there is a run to target, whose value is
+  // the Desk selection.
+  assert.match(source, /htmlFor="research-resource-target">\s*Adding to\s*<\/label>/);
+  assert.match(source, /<StandardSelect<string>\s*id="research-resource-target"\s*label="Adding to"/);
+  assert.match(source, /value=\{selectedMission\?\.id \?\? ""\}/);
+  assert.match(source, /onChange=\{research\.select\}/);
+  assert.match(source, /research\.missions\.length > 0 \?/);
+  // It sits above every Add control: before the X sources, the import form,
+  // and the shelves whose cards carry "Add to run".
+  const target = source.indexOf('className="research-res__target"');
+  assert.ok(target > source.indexOf("</header>"));
+  assert.ok(target < source.indexOf("<ResearchXSources"));
+  assert.ok(target < source.indexOf('id="research-resource-import"'));
+  assert.ok(target < source.indexOf("groups.map((group) =>"));
+  // Semantic tokens only, and motion honours reduced-motion.
+  const rule = styles.match(/\.research-res__target-select \{([^}]*)\}/)?.[1] ?? "";
+  assert.ok(rule.length > 0);
+  assert.doesNotMatch(rule, /#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i);
+  assert.match(styles, /\.research-res__target-select \{ transition: none; \}/);
+});

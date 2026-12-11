@@ -36,6 +36,7 @@ import { Button } from "@opencoven/research-host/components/ui/button";
 import { useAnnouncer } from "@opencoven/research-host/components/ui/live-region";
 import { RelativeTime } from "@opencoven/research-host/components/ui/relative-time";
 import { SearchInput } from "@opencoven/research-host/components/ui/search-input";
+import { StandardSelect } from "@opencoven/research-host/components/ui/select";
 import { copyText } from "@opencoven/research-host/lib/clipboard";
 import { caveResearchRemoteContent } from "@opencoven/research-host/lib/feature-flags";
 import { Icon } from "@opencoven/research-host/lib/icon";
@@ -682,6 +683,34 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
           {importOpen ? "Close import" : "Add resources"}
         </Button>
       </header>
+
+      {/* cave#6921: "Add to run" and the "In this run" shelf act on the Desk's
+          selected run. Name it here, before any Add, with the labelled picker
+          pattern Studio uses for "Draft from"; changing it moves the Desk
+          selection itself, so every surface keeps one target. The primitive's
+          aria-label names the control, so the run is its description. */}
+      {research.missions.length > 0 ? (
+        <div className="research-res__target">
+          <label className="research-res__target-label" htmlFor="research-resource-target">
+            Adding to
+          </label>
+          <StandardSelect<string>
+            id="research-resource-target"
+            label="Adding to"
+            className="research-res__target-select focus-ring"
+            showCaret={false}
+            value={selectedMission?.id ?? ""}
+            aria-describedby="research-resource-target-value"
+            onChange={research.select}
+            options={research.missions.map((mission) => ({ value: mission.id, label: mission.title }))}
+            renderValue={(selected) => (
+              <span id="research-resource-target-value" className="research-res__target-value">
+                {selected?.label ?? "Select a run"}
+              </span>
+            )}
+          />
+        </div>
+      ) : null}
 
       {/* cave-lsj8u: src/app/api/x/ never landed, so this section's every
           fetch (/api/x/sources, /posts/search, /posts/lookup) 404s and it
