@@ -501,7 +501,7 @@ test("Continue after completed or cancelled starts a replay-safe canonical run g
     assert.ok(historical);
     assert.equal(historical.run.id, first.run.id);
     assert.equal(historical.run.status, terminalStatus);
-    assert.equal(historical.run.acceptedTopic.question, "Historical research run");
+    assert.equal(historical.run.acceptedTopic.question, "Earlier research run");
     assert.notEqual(historical.run.acceptedTopic.question, continuedMission.intent);
     assert.deepEqual(historical.run.artifactManifest, first.run.artifactManifest);
     const historicalReplay = await replayResearchRunGateway(

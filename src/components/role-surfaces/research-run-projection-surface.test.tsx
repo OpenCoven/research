@@ -527,7 +527,7 @@ describe("Research Desk canonical projection integration", () => {
     const nextSource = FakeEventSource.instances[1];
     expect(nextSource.url).toContain(`cursorRunId=${encodeURIComponent(nextRunId)}`);
     expect(textOf(renderer.toJSON())).not.toContain("Canonical launch");
-    expect(textOf(renderer.toJSON())).toContain("Loading historical run history.");
+    expect(textOf(renderer.toJSON())).toContain("Loading this earlier run's history.");
     expect(textOf(renderer.toJSON())).not.toContain("Persisted mission fallback");
 
     await act(async () => {
@@ -868,7 +868,7 @@ describe("Research Desk canonical projection integration", () => {
     });
     const beforePoll = textOf(renderer.toJSON());
     expect(beforePoll).toContain("Canonical generation two completed");
-    expect(beforePoll).toContain("Historical run · completed");
+    expect(beforePoll).toContain("Earlier run · Finished");
     expect(beforePoll).not.toContain("Lagging running mission");
     expect(beforePoll).not.toContain("Lagging running claim");
     expect(beforePoll).not.toContain("Cancel run");
@@ -1001,7 +1001,7 @@ describe("Research Desk canonical projection integration", () => {
       await Promise.resolve();
     });
     const mismatched = textOf(renderer.toJSON());
-    expect(mismatched).toContain("Historical run");
+    expect(mismatched).toContain("Earlier run");
     expect(mismatched).toContain("Canonical generation two completed");
     expect(mismatched).not.toContain("Archived mission truth");
     expect(mismatched).not.toContain("Archived retained claim");
@@ -1084,7 +1084,7 @@ describe("Research Desk canonical projection integration", () => {
       });
 
       const stale = textOf(renderer.toJSON());
-      expect(stale).toContain(`Historical run · ${runStatus}`);
+      expect(stale).toContain(`Earlier run · ${runStatus === "failed" ? "Failed" : "Finished"}`);
       expect(stale).not.toContain(`Stale running detail for ${runStatus}`);
       expect(stale).not.toContain(`Stale ${runStatus} claim`);
       for (const action of ["Cancel run", "Continue", "Archive"]) {
@@ -1157,7 +1157,7 @@ describe("Research Desk canonical projection integration", () => {
     });
 
     const stale = textOf(renderer.toJSON());
-    expect(stale).toContain("Historical run · awaiting_checkpoint");
+    expect(stale).toContain("Earlier run · Waiting on you");
     expect(stale).toContain("Canonical checkpoint activity");
     expect(stale).toContain("Canonical checkpoint plan");
     expect(stale).not.toContain("Stale active mission");
@@ -1332,7 +1332,7 @@ describe("Research Desk canonical projection integration", () => {
       });
 
       const stale = textOf(renderer.toJSON());
-      expect(stale).toContain("Historical run · challenging");
+      expect(stale).toContain("Earlier run · Running");
       expect(stale).toContain("Canonical active activity");
       expect(stale).toContain("Canonical active plan");
       expect(stale).not.toContain(`Stale ${staleStatus} mission`);
@@ -1881,8 +1881,8 @@ describe("Research Desk canonical projection integration", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(textOf(renderer.toJSON())).toContain("Historical research run");
-    expect(textOf(renderer.toJSON())).toContain("Loading historical run history.");
+    expect(textOf(renderer.toJSON())).toContain("Earlier research run");
+    expect(textOf(renderer.toJSON())).toContain("Loading this earlier run's history.");
     assertNoCurrentGeneration();
 
     await act(async () => {
@@ -1892,7 +1892,7 @@ describe("Research Desk canonical projection integration", () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(textOf(renderer.toJSON())).toContain("Couldn't load historical run");
+    expect(textOf(renderer.toJSON())).toContain("Couldn't load this earlier run");
     assertNoCurrentGeneration();
 
     const retry = renderer.root.findAllByType("button")

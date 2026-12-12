@@ -284,9 +284,7 @@ describe("history notices and earlier runs use plain words (Cave #6910 decision 
       ["canonical", "error", "Showing what was saved for this earlier run. Today's run details are hidden."],
       ["legacy", "error", "Nothing was saved for this earlier run. Today's run details are hidden because they belong to a later run."],
       ["canonical", "loading", "Loading this earlier run's history. Showing what was saved for it until it arrives."],
-      // Decision 18 leaves this line's wording as it is; it is only held to
-      // the internal-terms rule.
-      ["legacy", "loading", null],
+      ["legacy", "loading", "Loading this earlier run's history. Today's run details stay hidden so the two runs don't mix."],
       ["canonical", "reconnecting", "Reconnecting to this earlier run's history. Showing what was saved for it."],
       ["legacy", "reconnecting", "Reconnecting to this earlier run's history. Showing what was saved for it."],
       ["canonical", "connected", "No plan, evidence or report was saved for this run."],
@@ -302,7 +300,7 @@ describe("history notices and earlier runs use plain words (Cave #6910 decision 
         onRetryRunGateway,
       });
       const text = textOf(renderer.toJSON());
-      if (line) expect(text).toContain(line);
+      expect(text).toContain(line);
       expect(text).not.toMatch(INTERNAL_TERMS);
       if (runGatewayStatus === "error") {
         await act(async () => buttonsNamed(renderer, "Retry")[0].props.onClick());
@@ -331,5 +329,16 @@ describe("history notices and earlier runs use plain words (Cave #6910 decision 
     expect(rows.map(([label]) => label)).not.toContain("Control");
     expect(textOf(renderer.toJSON())).not.toContain("No control decision recorded");
     await act(async () => renderer.unmount());
+  });
+});
+
+describe("earlier runs and the empty state use plain words (Cave #6910 decision 18b)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  test("the empty state offers a deep loop, not autoresearch", async () => {
+    const renderer = await mount({ mission: null });
+    const text = textOf(renderer.toJSON());
+    expect(text).toContain("Start with a bounded brief, landscape sweep, paper, or deep loop.");
+    expect(text).not.toMatch(INTERNAL_TERMS);
   });
 });

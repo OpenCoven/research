@@ -131,6 +131,24 @@ const STATUS_GROUP_LABELS: Record<ResearchMission["status"], string> = {
   archived: "Finished",
 };
 
+/** An earlier run reports the canonical run's finer-grained status; it reads
+ *  in the same four group words. */
+const RUN_STATUS_GROUP_LABELS: Record<ResearchRunProjections["run"]["status"], string> = {
+  queued: "Running",
+  scoping: "Running",
+  gathering_public_sources: "Running",
+  waiting_for_executor: "Running",
+  challenging: "Running",
+  synthesizing: "Running",
+  controlling: "Running",
+  awaiting_checkpoint: "Waiting on you",
+  publishing: "Running",
+  completed: "Finished",
+  failed: "Failed",
+  cancelled: "Finished",
+  expired: "Finished",
+};
+
 const ACTION_LABELS: Partial<Record<ResearchMissionAction, string>> = {
   continue: "Continue",
   retry: "Retry",
@@ -217,17 +235,17 @@ function HistoricalResearchRunDetail({
           <header className="research-mission-detail__header">
             <div>
               <span className="research-mission-detail__eyebrow">
-                Historical run
+                Earlier run
                 {run ? (
                   <>
-                    {" · "}{run.status}
+                    {" · "}{RUN_STATUS_GROUP_LABELS[run.status]}
                     {" · "}
                     <time dateTime={run.updatedAt}>updated {relativeTime(run.updatedAt) || "just now"}</time>
                   </>
                 ) : null}
               </span>
               <h2 id="research-mission-title">
-                {run?.acceptedTopic.question ?? "Historical research run"}
+                {run?.acceptedTopic.question ?? "Earlier research run"}
               </h2>
             </div>
           </header>
@@ -235,7 +253,7 @@ function HistoricalResearchRunDetail({
           {failed ? (
             <ErrorState
               compact
-              headline="Couldn't load historical run"
+              headline="Couldn't load this earlier run"
               subtitle={runProjectionSource === "canonical"
                 ? "Showing what was saved for this earlier run. Today's run details are hidden."
                 : "Nothing was saved for this earlier run. Today's run details are hidden because they belong to a later run."}
@@ -249,7 +267,7 @@ function HistoricalResearchRunDetail({
             <p className="research-desk-block__empty" role="status">
               {runProjectionSource === "canonical"
                 ? "Loading this earlier run's history. Showing what was saved for it until it arrives."
-                : "Loading historical run history. Current mission data is hidden to keep generations separate."}
+                : "Loading this earlier run's history. Today's run details stay hidden so the two runs don't mix."}
             </p>
           ) : runGatewayStatus === "reconnecting" ? (
             <p className="research-desk-block__empty" role="status">
@@ -557,7 +575,7 @@ export function ResearchMissionDetail({
       <section className="research-mission-empty workspace-empty-field" aria-label="Research mission detail">
         <Icon name="ph:detective" width={28} height={28} aria-hidden />
         <h2>Turn a question into durable knowledge.</h2>
-        <p>Start with a bounded brief, landscape sweep, paper, or autoresearch loop.</p>
+        <p>Start with a bounded brief, landscape sweep, paper, or deep loop.</p>
       </section>
     );
   }
