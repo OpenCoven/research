@@ -20,6 +20,15 @@ vi.mock("./research-evidence-ledger.tsx", () => ({
 vi.mock("@opencoven/research-host/components/flow-executions-dialog", () => ({
   FlowExecutionsDialog: () => null,
 }));
+// The diagnostics dialog portals to document.body, which react-test-renderer
+// cannot follow; render its body in place so its rows can be read.
+vi.mock("@opencoven/research-host/components/ui/modal", async () => {
+  const { createElement: h } = await import("react");
+  return {
+    Modal: ({ open, children }: { open: boolean; children: unknown }) =>
+      open ? h("div", { role: "dialog" }, children) : null,
+  };
+});
 
 import { LiveRegionProvider } from "@opencoven/research-host-test/components/ui/live-region";
 import { ResearchMissionDetail } from "./research-mission-detail.tsx";
@@ -229,5 +238,107 @@ describe("the run detail speaks plain language (Cave #6919)", () => {
     expect(text).toContain("Loading the latest run history. Showing the saved copy until it arrives.");
     expect(text).not.toContain("persisted mission data");
     await act(async () => renderer.unmount());
+  });
+});
+
+// Internal terms that must never reach visible run-detail or Library text
+// (Cave #6910 decision 18).
+const INTERNAL_TERMS = /canonical|generation-specific|persisted mission data|autoresearch/i;
+
+describe("history notices and earlier runs use plain words (Cave #6910 decision 18)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  test("each history notice on the current run reads as plain language", async () => {
+    const cases = [
+      ["canonical", "loading", "Loading the latest run history. Showing the last full copy until it arrives."],
+      ["canonical", "reconnecting", "Reconnecting to live updates. Showing the last full copy until they return."],
+      ["legacy", "loading", "Loading the latest run history. Showing the saved copy until it arrives."],
+      ["legacy", "reconnecting", "Reconnecting to the run history. Showing the saved copy until it arrives."],
+    ];
+    for (const [runProjectionSource, runGatewayStatus, notice] of cases) {
+      const renderer = await mount({ mission: mission(), runProjectionSource, runGatewayStatus });
+      const text = textOf(renderer.toJSON());
+      expect(text).toContain(notice);
+      expect(text).not.toMatch(INTERNAL_TERMS);
+      await act(async () => renderer.unmount());
+    }
+  });
+
+  test("a history failure announces its reload in plain words", async () => {
+    const renderer = await mount({
+      mission: mission(),
+      runProjectionSource: "canonical",
+      runGatewayStatus: "error",
+      runGatewayError: "research run not found",
+      onRetryRunGateway: () => {},
+    });
+    expect(textOf(renderer.toJSON())).not.toMatch(INTERNAL_TERMS);
+    await act(async () => buttonsNamed(renderer, "Reload history")[0].props.onClick());
+    const live = renderer.root.find((node) => node.props?.["aria-live"] === "polite");
+    expect(textOf(live.children)).toBe("Reloading run history.");
+    await act(async () => renderer.unmount());
+  });
+
+  test("an earlier run explains what was saved for it in every state", async () => {
+    const cases = [
+      ["canonical", "error", "Showing what was saved for this earlier run. Today's run details are hidden."],
+      ["legacy", "error", "Nothing was saved for this earlier run. Today's run details are hidden because they belong to a later run."],
+      ["canonical", "loading", "Loading this earlier run's history. Showing what was saved for it until it arrives."],
+      ["legacy", "loading", "Loading this earlier run's history. Today's run details stay hidden so the two runs don't mix."],
+      ["canonical", "reconnecting", "Reconnecting to this earlier run's history. Showing what was saved for it."],
+      ["legacy", "reconnecting", "Reconnecting to this earlier run's history. Showing what was saved for it."],
+      ["canonical", "connected", "No plan, evidence or report was saved for this run."],
+    ];
+    for (const [runProjectionSource, runGatewayStatus, line] of cases) {
+      const onRetryRunGateway = vi.fn();
+      const renderer = await mount({
+        mission: null,
+        missionDetailAvailable: false,
+        runProjectionSource,
+        runGatewayStatus,
+        runGatewayError: runGatewayStatus === "error" ? "research run not found" : null,
+        onRetryRunGateway,
+      });
+      const text = textOf(renderer.toJSON());
+      expect(text).toContain(line);
+      expect(text).not.toMatch(INTERNAL_TERMS);
+      if (runGatewayStatus === "error") {
+        await act(async () => buttonsNamed(renderer, "Retry")[0].props.onClick());
+        const live = renderer.root.find((node) => node.props?.["aria-live"] === "polite");
+        expect(textOf(live.children)).toBe("Reloading run history.");
+        expect(onRetryRunGateway).toHaveBeenCalledTimes(1);
+      }
+      await act(async () => renderer.unmount());
+    }
+  });
+
+  test("the diagnostics row for the person's decision is called Decide", async () => {
+    const renderer = await mount({
+      mission: mission({
+        status: "failed",
+        lastError: "The familiar stopped responding.",
+        iterations: [{ number: 1, status: "failed" }],
+      }),
+    });
+    await act(async () => buttonsNamed(renderer, "View diagnostics")[0].props.onClick());
+    const rows = renderer.root.findAllByType("dt").map((dt) => [
+      textOf(dt.children),
+      textOf(dt.parent!.findByType("dd").children),
+    ]);
+    expect(rows).toContainEqual(["Decide", "No decision recorded"]);
+    expect(rows.map(([label]) => label)).not.toContain("Control");
+    expect(textOf(renderer.toJSON())).not.toContain("No control decision recorded");
+    await act(async () => renderer.unmount());
+  });
+});
+
+describe("earlier runs and the empty state use plain words (Cave #6910 decision 18b)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  test("the empty state offers a deep loop, not autoresearch", async () => {
+    const renderer = await mount({ mission: null });
+    const text = textOf(renderer.toJSON());
+    expect(text).toContain("Start with a bounded brief, landscape sweep, paper, or deep loop.");
+    expect(text).not.toMatch(INTERNAL_TERMS);
   });
 });

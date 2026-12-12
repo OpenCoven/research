@@ -414,7 +414,7 @@ function snapshotRun(
     ...(researchRunIdForMission(mission) !== log.runId
       ? {
           acceptedTopic: {
-            question: "Historical research run",
+            question: "Earlier research run",
             editedByUser: false,
           },
         }

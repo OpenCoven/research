@@ -274,19 +274,19 @@ export function ResearchTabLibrary({ research, context, onNavigate }: ResearchTa
       try {
         const parsed: unknown = JSON.parse(event.data);
         if (!isAutoresearchSnapshot(parsed)) {
-          setAutoresearchError("Autoresearch data could not be read. Cave will retry.");
+          setAutoresearchError("Couldn't read the deep loop data. Cave will retry.");
           return;
         }
         setAutoresearchRows(parsed.rows);
         setAutoresearchAvailable(parsed.available);
         setAutoresearchError(null);
       } catch {
-        setAutoresearchError("Autoresearch data could not be read. Cave will retry.");
+        setAutoresearchError("Couldn't read the deep loop data. Cave will retry.");
       }
     };
     source.onerror = () => {
       if (mounted) {
-        setAutoresearchError("Live autoresearch refresh paused. Cave is retrying…");
+        setAutoresearchError("Live deep loop updates paused. Cave is retrying…");
       }
     };
     return () => {

@@ -131,6 +131,24 @@ const STATUS_GROUP_LABELS: Record<ResearchMission["status"], string> = {
   archived: "Finished",
 };
 
+/** An earlier run reports the canonical run's finer-grained status; it reads
+ *  in the same four group words. */
+const RUN_STATUS_GROUP_LABELS: Record<ResearchRunEventState["run"]["status"], string> = {
+  queued: "Running",
+  scoping: "Running",
+  gathering_public_sources: "Running",
+  waiting_for_executor: "Running",
+  challenging: "Running",
+  synthesizing: "Running",
+  controlling: "Running",
+  awaiting_checkpoint: "Waiting on you",
+  publishing: "Running",
+  completed: "Finished",
+  failed: "Failed",
+  cancelled: "Finished",
+  expired: "Finished",
+};
+
 const ACTION_LABELS: Partial<Record<ResearchMissionAction, string>> = {
   continue: "Continue",
   retry: "Retry",
@@ -217,17 +235,17 @@ function HistoricalResearchRunDetail({
           <header className="research-mission-detail__header">
             <div>
               <span className="research-mission-detail__eyebrow">
-                Historical run
+                Earlier run
                 {run ? (
                   <>
-                    {" · "}{run.status}
+                    {" · "}{RUN_STATUS_GROUP_LABELS[run.status]}
                     {" · "}
                     <time dateTime={run.updatedAt}>updated {relativeTime(run.updatedAt) || "just now"}</time>
                   </>
                 ) : null}
               </span>
               <h2 id="research-mission-title">
-                {run?.acceptedTopic.question ?? "Historical research run"}
+                {run?.acceptedTopic.question ?? "Earlier research run"}
               </h2>
             </div>
           </header>
@@ -235,10 +253,10 @@ function HistoricalResearchRunDetail({
           {failed ? (
             <ErrorState
               compact
-              headline="Couldn't load historical run"
+              headline="Couldn't load this earlier run"
               subtitle={runProjectionSource === "canonical"
-                ? "Showing the last complete generation-specific data. Current mission data remains hidden."
-                : "No generation-specific details are available. Current mission data is hidden because it belongs to another run generation."}
+                ? "Showing what was saved for this earlier run. Today's run details are hidden."
+                : "Nothing was saved for this earlier run. Today's run details are hidden because they belong to a later run."}
               actions={onRetry ? (
                 <Button size="xs" variant="secondary" onClick={onRetry}>
                   Retry
@@ -248,12 +266,12 @@ function HistoricalResearchRunDetail({
           ) : runGatewayStatus === "loading" ? (
             <p className="research-desk-block__empty" role="status">
               {runProjectionSource === "canonical"
-                ? "Loading historical run history. Showing the last complete generation-specific data."
-                : "Loading historical run history. Current mission data is hidden to keep generations separate."}
+                ? "Loading this earlier run's history. Showing what was saved for it until it arrives."
+                : "Loading this earlier run's history. Today's run details stay hidden so the two runs don't mix."}
             </p>
           ) : runGatewayStatus === "reconnecting" ? (
             <p className="research-desk-block__empty" role="status">
-              Reconnecting to historical run history. Showing the last complete generation-specific data.
+              Reconnecting to this earlier run's history. Showing what was saved for it.
             </p>
           ) : null}
 
@@ -405,7 +423,7 @@ function HistoricalResearchRunDetail({
 
           {runGatewayStatus === "connected" && !hasGenerationDetails ? (
             <p className="research-desk-block__empty" role="status">
-              No generation-specific plan, evidence, or report details were recorded for this run.
+              No plan, evidence or report was saved for this run.
             </p>
           ) : null}
         </div>
@@ -535,7 +553,7 @@ export function ResearchMissionDetail({
   }, [missionId]);
 
   const retryCanonicalHistory = () => {
-    announce("Retrying canonical run history.");
+    announce("Reloading run history.");
     onRetryRunGateway?.();
   };
 
@@ -557,7 +575,7 @@ export function ResearchMissionDetail({
       <section className="research-mission-empty workspace-empty-field" aria-label="Research mission detail">
         <Icon name="ph:detective" width={28} height={28} aria-hidden />
         <h2>Turn a question into durable knowledge.</h2>
-        <p>Start with a bounded brief, landscape sweep, paper, or autoresearch loop.</p>
+        <p>Start with a bounded brief, landscape sweep, paper, or deep loop.</p>
       </section>
     );
   }
@@ -610,7 +628,7 @@ export function ResearchMissionDetail({
     ["Error", mission.lastError ?? "No current error"],
     ["Status", mission.status],
     ["Iteration", iteration ? `${iteration.number} of ${mission.bounds.maxIterations}` : "No iteration recorded"],
-    ["Control", iteration?.decisionReason ?? "No control decision recorded"],
+    ["Decide", iteration?.decisionReason ?? "No decision recorded"],
     ["Flow run", iteration?.flowRunId ?? "No flow run recorded"],
     ["Session", sessionId ?? "No session recorded"],
     [
@@ -641,17 +659,17 @@ export function ResearchMissionDetail({
   const projectionFailed = runGatewayStatus === "error" || Boolean(runGatewayError);
   const projectionNotice = (() => {
     if (runProjectionSource === "canonical" && runGatewayStatus === "loading") {
-      return "Loading canonical run history. Showing the last complete canonical history.";
+      return "Loading the latest run history. Showing the last full copy until it arrives.";
     }
     if (runProjectionSource === "canonical" && runGatewayStatus === "reconnecting") {
-      return "Reconnecting to live updates. Showing the last complete canonical history.";
+      return "Reconnecting to live updates. Showing the last full copy until they return.";
     }
     if (runProjectionSource !== "legacy") return null;
     if (runGatewayStatus === "loading") {
       return "Loading the latest run history. Showing the saved copy until it arrives.";
     }
     if (runGatewayStatus === "reconnecting") {
-      return "Reconnecting to canonical run history. Showing persisted mission data.";
+      return "Reconnecting to the run history. Showing the saved copy until it arrives.";
     }
     return null;
   })();
