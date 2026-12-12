@@ -236,14 +236,23 @@ test("plain text filters the runs rail and creation stays one action away", () =
   assert.match(list, /No runs match/);
 });
 
-test("runs rail header derives the amber checkpoint line from real missions", () => {
-  assert.match(list, /mission\.status === "checkpoint"/);
-  assert.match(list, /checkpointMissions\.length > 0 \? \(/);
-  assert.match(list, /checkpoint\{checkpointMissions\.length === 1 \? "" : "s"\} waiting/);
+test("runs rail banner counts runs waiting on you from real missions (Cave #6917)", () => {
+  assert.match(list, /waitingMissions\.length > 0 \? \(/);
+  assert.match(list, /\{waitingMissions\.length\} waiting on you/);
   // The attention line derives from the FULL mission set — a rail filter must
-  // not hide a waiting checkpoint.
-  assert.match(list, /missions\.filter\(\(mission\) => mission\.status === "checkpoint"\)/);
+  // not hide a run that is waiting on a human.
+  assert.match(list, /missions\.filter\(\(mission\) => matchesResearchMissionScope\(mission, "waiting"\)\)/);
+  assert.doesNotMatch(list, /checkpoints\? waiting|mission\.status === "checkpoint"/);
   assert.match(css, /\.research-mission-nav__waiting/);
+});
+
+test("the toolbar does not repeat the scope chips in a summary (Cave #6917)", () => {
+  assert.doesNotMatch(deskTab, /research-desk-toolbar__summary|need review/);
+  assert.doesNotMatch(css, /\.research-desk-toolbar__summary/);
+  assert.match(deskTab, /RESEARCH_ATTENTION_GROUPS\.map/);
+  // Five chips do not fit one phone row, so they wrap instead of clipping
+  // "Finished" behind a hidden scrollbar.
+  assert.match(css, /@container research-desk \(max-width: 560px\) \{[\s\S]*?\.research-desk-toolbar__scopes \{ flex-wrap: wrap; \}/);
 });
 
 test("planning missions read as active work in the runs rail", () => {

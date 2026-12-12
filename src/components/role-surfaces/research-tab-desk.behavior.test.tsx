@@ -128,3 +128,32 @@ test("a late discussion response does not navigate away from a newly selected mi
   }))));
   expect(openSession).not.toHaveBeenCalled();
 });
+
+test("scope chips give one count per attention group and sum to All (Cave #6917)", async () => {
+  const missions = [
+    { ...selected, id: "m-checkpoint", status: "checkpoint" },
+    { ...selected, id: "m-running", status: "running" },
+    { ...selected, id: "m-failed", status: "failed" },
+    { ...selected, id: "m-completed", status: "completed" },
+  ];
+  let renderer;
+  await act(async () => {
+    renderer = create(createElement(LiveRegionProvider, null, createElement(ResearchTabDesk, {
+      context: { activeFamiliar: { id: "familiar-sidebar" }, openSession: vi.fn() },
+      research: { selected: missions[0], missions, selectedId: missions[0].id },
+      onNavigate: vi.fn(),
+    })));
+  });
+  renderers.push(renderer);
+  const group = renderer.root.findByProps({ "aria-label": "Filter runs by status" });
+  const chips = group.findAllByType("button").map((chip) => chip.props["aria-label"]);
+  expect(chips).toEqual([
+    "All, 4 runs",
+    "Running, 1 run",
+    "Waiting on you, 1 run",
+    "Failed, 1 run",
+    "Finished, 1 run",
+  ]);
+  // The toolbar no longer repeats the chips as "N active · N need review".
+  expect(textOf(renderer.toJSON())).not.toMatch(/active ·|need review/);
+});

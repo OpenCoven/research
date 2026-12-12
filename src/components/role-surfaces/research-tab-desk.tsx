@@ -34,6 +34,7 @@ import { caveResearchTopicDiscovery } from "@opencoven/research-host/lib/feature
 import { Icon } from "@opencoven/research-host/lib/icon";
 import { useFlowDiscussion } from "@opencoven/research-host/lib/flow-discussion";
 import {
+  RESEARCH_ATTENTION_GROUPS,
   filterResearchMissionsByText,
   researchMissionScopeCounts,
   type ResearchMissionScope,
@@ -56,13 +57,12 @@ type DeskCommand = {
 
 const FOCUS_STORAGE_PREFIX = "cave:research:desk-focus:";
 
-/** Scope chips. `tone` drives the leading status dot; "all" has none because
- *  it is a reset, not a state. */
+/** Scope chips: All, then one chip per attention group (Cave #6917), so the
+ *  group chips always add up to All. The group id drives the leading status
+ *  dot; "all" has none because it is a reset, not a state. */
 const SCOPES: Array<{ id: ResearchMissionScope; label: string; tone?: string }> = [
   { id: "all", label: "All" },
-  { id: "active", label: "Active", tone: "active" },
-  { id: "needs-review", label: "Needs review", tone: "needs-review" },
-  { id: "finished", label: "Finished", tone: "finished" },
+  ...RESEARCH_ATTENTION_GROUPS.map(({ id, label }) => ({ id, label, tone: id })),
 ];
 
 /** Rail sizing. Both clamp on read, so a stale stored width cannot wedge a
@@ -269,9 +269,6 @@ export function ResearchTabDesk({ research, context, onNavigate }: ResearchTabPr
             containerClassName="research-desk-toolbar__search"
             spellCheck={false}
           />
-          <span className="research-desk-toolbar__summary" role="status">
-            {scopeCounts.active} active · {scopeCounts["needs-review"]} need review
-          </span>
           <Button
             size="xs"
             variant="ghost"

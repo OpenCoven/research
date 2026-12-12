@@ -33,7 +33,7 @@ import type { RoleSurfaceContext } from "@opencoven/research-host/lib/role-surfa
 import type { TopicProposalDraftV1 } from "../../lib/research-topic-discovery.ts";
 import { RESEARCHER_SURFACE_ID } from "@opencoven/research-host/components/role-surfaces/ids";
 import { ResearchTabDesk } from "./research-tab-desk.tsx";
-import { researchLiveRunCount } from "@opencoven/research-host/components/role-surfaces/researcher-status";
+import { matchesResearchMissionScope, researchMissionScopeCounts } from "./research-desk-view.ts";
 import { useResearchMissions } from "./use-research-missions.ts";
 
 function ResearchTabLoading() {
@@ -122,7 +122,11 @@ export function ResearcherSurface({ context }: { context: RoleSurfaceContext }) 
   const [tab, setTab] = useState<ResearchDeskTab | null>(readStoredTab);
   const [promptMode, setPromptMode] = useState<ResearchMissionMode | null>(null);
   const [promptDraft, setPromptDraft] = useState<TopicProposalDraftV1 | null>(null);
-  const liveRunCount = researchLiveRunCount(research.missions);
+  // One attention classifier (Cave #6917): the room header's running count,
+  // the review pill and the Desk's chips all read the same groups.
+  const attention = researchMissionScopeCounts(research.missions);
+  const liveRunCount = attention.running;
+  const waitingCount = attention.waiting;
 
   // Publish only settled reads. Loading and failed refreshes retain the last
   // known count instead of turning unavailable data into a convincing zero.
@@ -210,24 +214,24 @@ export function ResearcherSurface({ context }: { context: RoleSurfaceContext }) 
     if (activeTab === "prompt" && promptDraft !== null) setPromptDraft(null);
   }, [activeTab, promptMode, promptDraft]);
 
-  // Checkpoint dot on the Desk tab label — only while the desk is not looking.
-  const checkpointWaiting = research.missions.some((mission) => mission.status === "checkpoint");
-  const deskBadge = checkpointWaiting && activeTab !== "desk";
+  // Phones lose the review pill below 560px, so the Desk tab keeps a dot
+  // there while another tab is open (Cave #6917, decision 15a on #6910). The
+  // stylesheet shows it only inside the same container query that hides the
+  // pill, and its spoken text uses the pill's words: "Desk — 1 waiting on you".
+  const deskSignal = waitingCount > 0 && activeTab !== "desk";
 
   const tabItems: Array<TabItem<ResearchDeskTab>> = TAB_IDS.map((id) => ({
     id,
-    label: id === "desk" && deskBadge ? (
-      <span className="research-desk__tab-flag">
+    label: id === "desk" && deskSignal ? (
+      <>
         {TAB_LABELS[id]}
-        <span className="research-desk__tab-dot" aria-hidden />
-        <span className="sr-only"> — a run is waiting at a checkpoint</span>
-      </span>
+        <span className="research-desk__tab-signal">
+          <span className="research-desk__tab-dot" aria-hidden />
+          <span className="sr-only"> — {waitingCount} waiting on you</span>
+        </span>
+      </>
     ) : TAB_LABELS[id],
   }));
-
-  const checkpointCount = research.missions.filter(
-    (mission) => mission.status === "checkpoint",
-  ).length;
 
   return (
     <div className="research-desk" data-tab={activeTab}>
@@ -243,23 +247,19 @@ export function ResearcherSurface({ context }: { context: RoleSurfaceContext }) 
         />
         {/* Runtime status belongs to the room header. Keep only the actionable review queue here. */}
         <div className="research-desk__status">
-          {checkpointCount > 0 ? (
+          {waitingCount > 0 ? (
             <button
               type="button"
               className="research-desk__status-review focus-ring"
               title="Runs paused for your direction"
               onClick={() => {
-                const waiting = research.missions.find((mission) => mission.status === "checkpoint");
+                const waiting = research.missions.find((mission) => matchesResearchMissionScope(mission, "waiting"));
                 if (waiting) research.select(waiting.id);
                 selectTabTracked("desk");
               }}
             >
-              {checkpointCount} review
-              <span className="sr-only">
-                {" — "}
-                {checkpointCount === 1 ? "one run is" : `${checkpointCount} runs are`} waiting at a
-                checkpoint. Opens the Desk.
-              </span>
+              {waitingCount} waiting on you
+              <span className="sr-only">. Opens the Desk.</span>
             </button>
           ) : null}
         </div>

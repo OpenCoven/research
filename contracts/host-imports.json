@@ -3563,20 +3563,6 @@
         "RESEARCHER_SURFACE_ID": "value"
       }
     },
-    "components/role-surfaces/researcher-status": {
-      "source": "src/components/role-surfaces/researcher-status.ts",
-      "imports": [
-        {
-          "file": "src/components/role-surfaces/researcher-surface.tsx",
-          "test": false,
-          "typeOnly": false,
-          "dynamic": false
-        }
-      ],
-      "symbols": {
-        "researchLiveRunCount": "value"
-      }
-    },
     "lib/research-protocol/common": {
       "source": "src/lib/research-protocol/common.ts",
       "imports": [

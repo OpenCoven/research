@@ -85,7 +85,11 @@ test("the room defers engine status to the shared host", () => {
 
 test("the room publishes successful live-run counts for the reactive host status", () => {
   assert.match(surface, /useRoleSurfaceState<ResearcherState>/);
-  assert.match(surface, /researchLiveRunCount\(research\.missions\)/);
+  // The header's running count comes from the Desk's one classifier (Cave
+  // #6917), not a second host-side status list.
+  assert.match(surface, /const attention = researchMissionScopeCounts\(research\.missions\)/);
+  assert.match(surface, /const liveRunCount = attention\.running/);
+  assert.doesNotMatch(surface, /researchLiveRunCount/);
   assert.match(surface, /if \(research\.loading \|\| research\.error\) return/);
   assert.match(surface, /patch\(\{ lastLiveRunCount: liveRunCount \}\)/);
   assert.match(
@@ -101,13 +105,31 @@ test("the room publishes successful live-run counts for the reactive host status
   assert.doesNotMatch(surface, /research-desk__engine/);
 });
 
-test("desk tab flags waiting checkpoints only while the desk is not active", () => {
-  assert.match(surface, /mission\.status === "checkpoint"/);
-  assert.match(surface, /checkpointWaiting && activeTab !== "desk"/);
-  // The dot carries sr-only text so the flag is not visual-only.
+test("the review pill counts runs waiting on you and the Desk tab dot is phones-only (Cave #6917)", () => {
+  assert.doesNotMatch(surface, /mission\.status === "checkpoint"/);
+  assert.match(surface, /const waitingCount = attention\.waiting/);
+  assert.match(surface, /\{waitingCount\} waiting on you/);
+  assert.match(surface, /matchesResearchMissionScope\(mission, "waiting"\)/);
+  assert.doesNotMatch(surface, /\} review\b/);
+  // Decision 15a on #6910: the pill hides below 560px, so phones keep the
+  // Desk tab dot as their only signal outside the Desk. It shows only while
+  // another tab is open, and its spoken text uses the pill's words.
+  assert.match(surface, /const deskSignal = waitingCount > 0 && activeTab !== "desk"/);
+  assert.match(surface, /research-desk__tab-signal/);
   assert.match(surface, /research-desk__tab-dot" aria-hidden/);
-  assert.match(surface, /sr-only"> — a run is waiting at a checkpoint/);
-  assert.match(deskCss, /\.research-desk__tab-dot/);
+  // Browsers put a space before visually hidden text in a name, so a comma
+  // would be read as "Desk , 1 waiting on you"; a spaced dash reads cleanly.
+  assert.match(surface, /sr-only"> — \{waitingCount\} waiting on you</);
+  assert.doesNotMatch(surface, /waiting at a checkpoint/);
+  // Wide layouts show the numbered pill, so the dot and its spoken text are
+  // hidden there; the same container query that hides the pill shows them.
+  assert.match(deskCss, /\.research-desk__tab-signal \{\s*display: none;/);
+  assert.match(deskCss, /\.research-desk__tab-dot \{/);
+  const phone = deskCss.slice(deskCss.indexOf("@container research-desk (max-width: 560px) {"));
+  assert.match(
+    phone.slice(0, phone.indexOf("\n}\n")),
+    /\.research-desk__status \{ display: none; \}\s*\.research-desk__tab-signal \{ display: inline; \}/,
+  );
 });
 
 test("onNavigate selects missions and routes Prompt modes per the contract", () => {

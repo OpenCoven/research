@@ -46,13 +46,15 @@
   background: color-mix(in oklch, var(--color-warning) 18%, transparent);
 }
 
-/* ── Checkpoint dot on the Desk tab label (sr-only text rides along). ── */
-.research-desk__tab-flag {
-  display: inline-flex;
-  align-items: center;
+/* ── Phone-only dot on the Desk tab label while a run waits on you (Cave
+   #6917). Wide layouts show the numbered review pill instead, so the dot and
+   its sr-only text stay hidden until the pill hides below 560px. ── */
+.research-desk__tab-signal {
+  display: none;
 }
 .research-desk__tab-dot {
-  flex: none;
+  display: inline-block;
+  vertical-align: middle;
   width: 6px;
   height: 6px;
   margin-left: 6px;
@@ -132,11 +134,6 @@
   flex: 1;
   min-width: 0;
 }
-.research-desk-toolbar__summary {
-  flex: none;
-  font-size: var(--text-2xs);
-  color: var(--text-muted);
-}
 .research-desk-toolbar__scopes {
   display: flex;
   gap: var(--space-1);
@@ -186,8 +183,9 @@
   border-radius: var(--radius-pill);
   background: var(--text-muted);
 }
-.research-desk-scope__dot[data-tone="active"] { background: var(--research-accent); }
-.research-desk-scope__dot[data-tone="needs-review"] { background: var(--color-warning); }
+.research-desk-scope__dot[data-tone="running"] { background: var(--research-accent); }
+.research-desk-scope__dot[data-tone="waiting"] { background: var(--color-warning); }
+.research-desk-scope__dot[data-tone="failed"] { background: var(--destructive); }
 .research-desk-scope__dot[data-tone="finished"] { background: var(--color-success); }
 .research-desk-scope[data-zero="true"] .research-desk-scope__dot { opacity: 0.4; }
 
@@ -998,8 +996,10 @@
 @container research-desk (max-width: 560px) {
   .research-desk__tabs { padding: 0 12px; }
   /* On a phone the tabs need the whole strip; the same numbers stay reachable
-     inside the Desk itself (toolbar summary + checkpoint tab dot). */
+     inside the Desk itself (the scope chips and the runs-rail banner), and the
+     Desk tab's dot flags a run waiting on you from the other tabs. */
   .research-desk__status { display: none; }
+  .research-desk__tab-signal { display: inline; }
   .research-tab-placeholder { padding: var(--space-4) 12px; }
   .research-desk-toolbar { padding: var(--space-2) var(--space-3); }
   .research-desk-toolbar__main { flex-wrap: wrap; }
@@ -1007,7 +1007,10 @@
     flex-basis: 100%;
     min-width: 100%;
   }
-  .research-desk-toolbar__summary { margin-right: auto; }
+  /* The view buttons keep to the right on their own row. */
+  .research-desk-toolbar__search + * { margin-left: auto; }
+  /* Five scope chips do not fit one phone row; wrap rather than clip. */
+  .research-desk-toolbar__scopes { flex-wrap: wrap; }
   .research-desk-querybar__popover {
     left: var(--space-3);
     right: var(--space-3);
