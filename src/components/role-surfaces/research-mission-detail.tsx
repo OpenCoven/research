@@ -133,7 +133,7 @@ const STATUS_GROUP_LABELS: Record<ResearchMission["status"], string> = {
 
 /** An earlier run reports the canonical run's finer-grained status; it reads
  *  in the same four group words. */
-const RUN_STATUS_GROUP_LABELS: Record<ResearchRunProjections["run"]["status"], string> = {
+const RUN_STATUS_GROUP_LABELS: Record<ResearchRunEventState["run"]["status"], string> = {
   queued: "Running",
   scoping: "Running",
   gathering_public_sources: "Running",
