@@ -34,6 +34,16 @@
 .research-res__count {
   font-size: var(--text-sm);
   color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+/* One plain line on what the page is for (Cave issue 7169). It sits under the
+   sticky title row, so scrolling 800 links keeps only that row pinned. */
+.research-res__lede {
+  margin: calc(-1 * var(--space-2)) 0 0;
+  max-width: 62ch;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--text-secondary);
 }
 
 /* ── Use in: the optional run a batch is added to, chosen beside Save (Cave

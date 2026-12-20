@@ -313,3 +313,64 @@ test("with no runs a card offers no Use in… and no dead-end hint", async () =>
   expect(text).not.toMatch(/Select a run/);
   expect(text).not.toMatch(/Add to run/);
 });
+
+// ── Plain words (cave#7169): what the page is, what each group means.
+
+function countText() {
+  return textOf(renderer.root.find((node) => node.props.className === "research-res__count"));
+}
+
+test("the count says Loading… until the links arrive, never 0 saved", async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url === "/api/research/links") {
+      await gate;
+      return Response.json({ ok: true, links: [existing] });
+    }
+    if (url === "/api/research/resources") return Response.json({ ok: true, resources: [] });
+    throw new Error(`unexpected fetch ${url}`);
+  };
+  const research = { missions: [], selected: null, select: () => {}, act: async () => ({ ok: true }), applyMission: () => {} };
+  await act(async () => {
+    renderer = create(
+      <LiveRegionProvider>
+        <ResearchTabResources research={research} context={context} onNavigate={() => {}} />
+      </LiveRegionProvider>,
+    );
+  });
+  await flush();
+  expect(countText()).toBe("Loading…");
+  expect(JSON.stringify(renderer.toJSON())).not.toMatch(/0 saved/);
+  release();
+  await flush();
+  expect(countText()).toBe("1 saved");
+});
+
+test("the header says what Resources is for, in one line", async () => {
+  await mount({ missions: [], post: () => ({ added: [], duplicates: [] }) });
+  const lede = renderer.root.find((node) => node.props.className === "research-res__lede");
+  expect(textOf(lede)).toBe("Links you’ve saved. Use any of them as a source in a research run.");
+  expect(JSON.stringify(renderer.toJSON())).not.toMatch(/from pastes|run citations/);
+});
+
+test("groups read Used in runs and Not used yet, and only a used card counts its runs", async () => {
+  const fresh = summary("saved_fresh", "https://fresh.example/new", "Fresh source");
+  const survey = mission("mission_a", "Vector database survey", [
+    { id: "source_1", title: "Other source", url: "https://example.com/other", sourceType: "web", status: "accepted" },
+  ]);
+  await mount({ missions: [survey], links: [existing, fresh], post: () => ({ added: [], duplicates: [] }) });
+
+  const regions = renderer.root.findAll((node) => node.type === "section" && node.props.className === "research-res__group");
+  expect(regions.map((node) => node.props["aria-label"]).sort()).toEqual([
+    "Not used yet resources",
+    "Used in runs resources",
+  ]);
+  const text = JSON.stringify(renderer.toJSON());
+  expect(text).not.toMatch(/Uncited|Not cited yet|Cited by/);
+
+  const card = (title) => renderer.root.find((node) => node.type === "article" && textOf(node).includes(title));
+  expect(textOf(card("Other source"))).toMatch(/Used in 1 run/);
+  expect(textOf(card("Fresh source"))).not.toMatch(/Used in/);
+});

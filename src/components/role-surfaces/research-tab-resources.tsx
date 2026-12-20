@@ -128,6 +128,12 @@ function localResourceCount(count: number): string {
   return `${count} local ${count === 1 ? "resource" : "resources"}`;
 }
 
+/** What each usage group means, in the page's words (cave#7169). */
+const USAGE_GROUP_COPY: Record<string, { label: string; description: string }> = {
+  cited: { label: "Used in runs", description: "A source in at least one run" },
+  uncited: { label: "Not used yet", description: "Saved, not a source in any run yet" },
+};
+
 function linkCount(count: number): string {
   return `${count} ${count === 1 ? "link" : "links"}`;
 }
@@ -717,13 +723,16 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
       <header className="research-res__head">
         <h2>Resources</h2>
         <span className="research-res__count">
-          {links.length} saved · from pastes, /save, and run citations
+          {loading ? "Loading…" : `${links.length} saved`}
         </span>
         <Button size="sm" variant={links.length ? "secondary" : "primary"} aria-controls="research-resource-import"
           aria-expanded={importOpen} onClick={() => setImportOpen(!importOpen)}>
           {importOpen ? "Close" : "Add links"}
         </Button>
       </header>
+      <p className="research-res__lede">
+        Links you’ve saved. Use any of them as a source in a research run.
+      </p>
 
       {/* cave-lsj8u: src/app/api/x/ never landed, so this section's every
           fetch (/api/x/sources, /posts/search, /posts/lookup) 404s and it
@@ -1091,7 +1100,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
         </p>
       ) : links.length === 0 ? (
         <p className="research-res__empty">
-          Nothing saved yet — paste a link above, or use /save in chat.
+          Nothing saved yet. Choose Add links, or type /save and a link in chat.
         </p>
       ) : groups.length === 0 && (local.result?.hits.length ?? 0) > 0 ? null : groups.length === 0 ? (
         <div className="research-res__empty research-res__empty--filtered">
@@ -1112,13 +1121,15 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
           <section
             key={group.id}
             className="research-res__group"
-            aria-label={`${group.label} resources`}
+            aria-label={`${USAGE_GROUP_COPY[group.id]?.label ?? group.label} resources`}
           >
             <header className="research-res__group-head">
               <i className="research-res__group-mark" data-group={group.id} aria-hidden />
-              <h3>{group.label}</h3>
+              <h3>{USAGE_GROUP_COPY[group.id]?.label ?? group.label}</h3>
               <span className="research-res__group-count">{group.links.length}</span>
-              <span className="research-res__group-desc">{group.description}</span>
+              <span className="research-res__group-desc">
+                {USAGE_GROUP_COPY[group.id]?.description ?? group.description}
+              </span>
             </header>
             <div className="research-res__items" data-view={view}>
               {group.links.map((link) => {
@@ -1177,9 +1188,10 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
                     <span className="research-res-card__sub">{linkDomain(link.url)}</span>
                     <div className="research-res-card__footer">
                       <span className="research-res-card__meta">
-                        {resource ? `${resource.ingest.state.replaceAll("_", " ")} · ` : ""}{cited.length > 0
-                          ? `Cited by ${cited.length} ${cited.length === 1 ? "run" : "runs"}`
-                          : "Not cited yet"}
+                        {[
+                          resource ? resource.ingest.state.replaceAll("_", " ") : null,
+                          cited.length > 0 ? `Used in ${cited.length} ${cited.length === 1 ? "run" : "runs"}` : null,
+                        ].filter(Boolean).join(" · ")}
                       </span>
                       <div className="research-res-card__buttons">
                         {resource?.ingest.state === "failed" && resource.ingest.retryable !== false ? (
@@ -1219,8 +1231,9 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
         <div className="research-res__nudge">
           <span className="research-res__nudge-mark" aria-hidden>✦</span>
           <span className="research-res__nudge-text">
-            {uncitedCount} of these resources {uncitedCount === 1 ? "is" : "are"} uncited by any
-            run. Start a brief that folds them in?
+            {uncitedCount === 1
+              ? "1 saved link isn’t used in any run yet."
+              : `${uncitedCount} saved links aren’t used in any run yet.`} Start a brief with them?
           </span>
           <Button size="xs" variant="primary" onClick={() => onNavigate("prompt")}>
             Draft the brief
@@ -1479,7 +1492,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
                 <div className="research-res-overlay__runs">
                   <div className="research-res-overlay__runs-label">
                     <i aria-hidden />
-                    <span>Cited by runs</span>
+                    <span>Used in runs</span>
                   </div>
                   <div className="research-res-overlay__runs-chips">
                     {openCited.map((mission) => (

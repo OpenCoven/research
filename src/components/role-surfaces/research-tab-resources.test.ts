@@ -33,8 +33,10 @@ test("resources render real SavedLink fields only — no fabricated stats", () =
   assert.match(source, /linkCategoryMeta\(link\.category\)/);
   // Mono title styling is reserved for GitHub links, per the design.
   assert.match(source, /link\.category === "github" \? " research-res-card__title--mono"/);
-  // Honest counts: header line and the /save mention (a real chat command).
-  assert.match(source, /\{links\.length\} saved · from pastes, \/save, and run citations/);
+  // Honest counts: never "0 saved" while loading, and one plain line on what
+  // the page is for (cave#7169).
+  assert.match(source, /\{loading \? "Loading…" : `\$\{links\.length\} saved`\}/);
+  assert.match(source, /Links you’ve saved\. Use any of them as a source in a research run\./);
 });
 
 test("cited-by is derived by cross-referencing normalized mission source urls", () => {
@@ -43,13 +45,13 @@ test("cited-by is derived by cross-referencing normalized mission source urls", 
   assert.match(source, /for \(const mission of research\.missions\)/);
   assert.match(source, /if \(source\.url\) urls\.add\(savedLinkDedupeKey\(source\.url\)\)/);
   assert.match(source, /citedByIndex\.get\(savedLinkDedupeKey\(link\.url\)\)/);
-  // Cards surface an honest citation state for both cited and uncited links.
-  assert.match(source, /cited\.length > 0\s*\?/);
+  // Cards count the runs that use a link, and say nothing when none do
+  // (cave#7169: one quiet line instead of "Not cited yet" on every card).
   assert.match(
     source,
-    /`Cited by \$\{cited\.length\} \$\{cited\.length === 1 \? "run" : "runs"\}`/,
+    /cited\.length > 0 \? `Used in \$\{cited\.length\} \$\{cited\.length === 1 \? "run" : "runs"\}` : null/,
   );
-  assert.match(source, /"Not cited yet"/);
+  assert.doesNotMatch(source, /Not cited yet|Cited by|uncited by/);
   // Overlay chips jump to the citing run on the Desk.
   assert.match(source, /onNavigate\("desk", \{ missionId: mission\.id \}\)/);
   // The uncited nudge is derived from the same cross-reference and routes to
