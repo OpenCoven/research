@@ -111,6 +111,7 @@
 .research-res-use-in__run {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   align-items: flex-start;
   gap: calc(var(--space-1) / 2);
   min-height: var(--touch-target);
@@ -631,10 +632,7 @@
   max-width: 100%;
 }
 .research-res__save-text {
-  display: flex;
-  min-width: 0;
-}
-.research-res__save-run {
+  display: block;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1606,6 +1604,9 @@
   .research-res__use-in {
     align-items: stretch;
     flex-direction: column;
+  }
+  .research-res__intake-actions {
+    flex-wrap: nowrap;
   }
   .research-res__use-in-select { max-width: none; }
   .research-res__items[data-view="grid"] { grid-template-columns: 1fr; }

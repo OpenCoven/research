@@ -606,3 +606,24 @@ test("Use in picker draws one arrow: the shared select's own (cave#7169)", () =>
   assert.doesNotMatch(rule, /background-image|appearance/);
   assert.match(source, /className="research-res__use-in-select focus-ring"/);
 });
+
+test("long run names keep their room: menu rows never shrink, the phone picker never outgrows the panel (cave#7169)", () => {
+  const row = styles.match(/\.research-res-use-in__run \{([^}]*)\}/)?.[1] ?? "";
+  // The list caps its height and scrolls; a shrinkable row is squeezed to its
+  // 44px minimum and cuts a two-line name in half.
+  assert.match(row, /flex-shrink: 0;/);
+  // A wrapping column sizes its line to the widest item, so "stretch" fills
+  // that line rather than the panel; on phones the actions never wrap.
+  const phone = styles.slice(styles.indexOf("@container research-desk (max-width: 560px)"));
+  assert.match(phone, /\.research-res__intake-actions \{\s*flex-wrap: nowrap;\s*\}/);
+});
+
+test("Save cuts a long run name short with one inline line, so its spoken name has no stray spaces (cave#7169)", () => {
+  const text = styles.match(/\.research-res__save-text \{([^}]*)\}/)?.[1] ?? "";
+  // Flex items get a space around each piece in the accessible name, which
+  // turned “Run” into “ Run ”; one block line with an ellipsis does not.
+  assert.doesNotMatch(text, /display: (inline-)?flex/);
+  assert.match(text, /display: block;/);
+  assert.match(text, /text-overflow: ellipsis;/);
+  assert.match(text, /white-space: nowrap;/);
+});
