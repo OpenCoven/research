@@ -343,12 +343,10 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
           : xArticleOverLimit
             ? `X Articles ${xArticleCandidates.length} of ${MAX_X_ARTICLES_PER_INGEST} · maximum reached.`
           : intake.ready.length === 0
-          ? `All ${intake.duplicates.length} ${
-              intake.duplicates.length === 1 ? "resource is" : "resources are"
-            } already saved.`
-          : `${intake.ready.length} ${
-              intake.ready.length === 1 ? "resource" : "resources"
-            } ready${
+          ? intake.duplicates.length === 1
+            ? "That link is already saved."
+            : `All ${intake.duplicates.length} links are already saved.`
+          : `${linkCount(intake.ready.length)} ready${
               intake.duplicates.length > 0
                 ? ` · ${intake.duplicates.length} already saved`
                 : ""

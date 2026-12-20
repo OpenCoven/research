@@ -374,3 +374,14 @@ test("groups read Used in runs and Not used yet, and only a used card counts its
   expect(textOf(card("Other source"))).toMatch(/Used in 1 run/);
   expect(textOf(card("Fresh source"))).not.toMatch(/Used in/);
 });
+
+test("the paste preview counts links in the same words as the Save button", async () => {
+  await mount({ missions: [], post: () => ({ added: [], duplicates: [] }) });
+  await openAdd();
+  const preview = () => textOf(renderer.root.find((node) => node.props.id === "research-resource-intake-preview"));
+  await paste("https://a.example/one https://b.example/two https://example.com/other");
+  expect(preview()).toMatch(/^2 links ready · 1 already saved\./);
+  expect(submitLabel()).toBe("Save 2 links");
+  await paste("https://example.com/other");
+  expect(preview()).toMatch(/^That link is already saved\./);
+});
