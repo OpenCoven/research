@@ -12,9 +12,10 @@ import "../../styles/globals/surface-research-resources.css";
  * detail overlay render real fields plus derived facts (domain, cited-by
  * runs). None of the design's invented popularity metrics are shown.
  *
- * "Add to run" attaches the link to the currently selected mission as a
- * candidate source through the exact mechanism the evidence ledger uses
- * (`attach-source` action) so triage semantics stay identical.
+ * "Use in" adds a link to a run the person names at that moment, from the Add
+ * panel or a card's "Use in…" menu (cave#7169), as a candidate source through
+ * the exact mechanism the evidence ledger uses (`attach-source` action) so
+ * triage semantics stay identical. Nothing here reads the Desk's selection.
  */
 
 import dynamic from "next/dynamic";
@@ -55,7 +56,7 @@ import {
 import type { ResearchMission } from "@opencoven/research-host/lib/research-missions";
 import type { ResourceManifestV1 } from "@opencoven/research-host/lib/research-resource-contracts";
 import { resourceForQueryHit } from "../../lib/research-resource-client.ts";
-import { runChoices } from "../../lib/research-run-names.ts";
+import { cleanRunName, runChoices } from "../../lib/research-run-names.ts";
 import { useFocusTrap } from "@opencoven/research-host/lib/use-focus-trap";
 import {
   MAX_X_ARTICLES_PER_INGEST,
@@ -64,6 +65,7 @@ import {
 } from "@opencoven/research-host/lib/x-articles";
 import type { ResearchTabProps } from "./researcher-surface.tsx";
 import { ResearchGithubRepoViewer } from "./research-github-repo-viewer.tsx";
+import { ResearchUseInMenu } from "./research-use-in-menu.tsx";
 import { ResearchXSources } from "./research-x-sources.tsx";
 import { useResearchLinks } from "./use-research-links.ts";
 import { useResearchResources } from "./use-research-resources.ts";
@@ -184,7 +186,6 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
   const [githubError, setGithubError] = useState<string | null>(null);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [attachBusy, setAttachBusy] = useState(false);
   const [resourceMutationBusy, setResourceMutationBusy] = useState<string | null>(null);
   const [expandedResourceId, setExpandedResourceId] = useState<string | null>(null);
   const [confirmingResourceId, setConfirmingResourceId] = useState<string | null>(null);
@@ -199,7 +200,6 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
   const articleReaderRef = useRef<HTMLElement | null>(null);
   const pendingArticleFocusRef = useRef(false);
   const readerFocusControlRef = useRef<HTMLButtonElement>(null);
-  const selectedMission = research.selected;
   const act = research.act;
   const intake = useMemo(() => summarizeLinkIntake(draft, links), [draft, links]);
   const runs = useMemo(() => runChoices(research.missions), [research.missions]);
@@ -311,8 +311,8 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
   }, [links, trimmedQuery, activeFilter]);
 
   const groups = useMemo(
-    () => groupSavedLinksByUsage(visibleLinks, citedByIndex, selectedMission?.id),
-    [visibleLinks, citedByIndex, selectedMission?.id],
+    () => groupSavedLinksByUsage(visibleLinks, citedByIndex),
+    [visibleLinks, citedByIndex],
   );
   const batchRows = useMemo(() => {
     const seen = new Set<string>();
@@ -348,17 +348,6 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
                 : ""
             }.`;
 
-  // ── Add to run: same mechanism as the evidence ledger's manual attach —
-  // an `attach-source` action landing the link as a candidate source on the
-  // currently selected mission.
-  const attachedToSelected = useCallback((link: SavedLinkSummary) => {
-    if (!selectedMission) return false;
-    const key = savedLinkDedupeKey(link.url);
-    return selectedMission.sources.some(
-      (source) => source.url && savedLinkDedupeKey(source.url) === key,
-    );
-  }, [selectedMission]);
-
   // One attach path for every "Use in" (cave#7169): an X Article attaches by
   // its saved id so the run reads the ingested article; anything else lands
   // as a candidate source, exactly as the evidence ledger's manual attach.
@@ -382,27 +371,18 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
         });
   }, [act]);
 
-  const attachToRun = useCallback(async (link: SavedLinkSummary) => {
-    if (!selectedMission) return;
-    setAttachBusy(true);
-    try {
-      const result = await attachLink(selectedMission, link);
-      if (result.ok) {
-        announce(`Added to “${selectedMission.title}” as a candidate source.`);
-      } else {
-        announce(result.error ?? "Couldn’t add the source to the run.", "assertive");
-      }
-    } finally {
-      setAttachBusy(false);
-    }
-  }, [selectedMission, attachLink, announce]);
+  // A card's "Use in…": add this link to the run the person just named.
+  const useLinkIn = useCallback(async (link: SavedLinkSummary, runId: string) => {
+    const run = research.missions.find((mission) => mission.id === runId);
+    if (!run) return;
+    const label = runs.find((choice) => choice.id === runId)?.label ?? cleanRunName(run.title);
+    const result = await attachLink(run, link);
+    if (result.ok) announce(`Added to “${label}”.`);
+    else announce(result.error ?? `Couldn’t add the link to “${label}”.`, "assertive");
+  }, [research.missions, runs, attachLink, announce]);
 
-  const addHint = (link: SavedLinkSummary): string =>
-    !selectedMission
-      ? "Select a run on the Desk first"
-      : attachedToSelected(link)
-        ? "Already a source on the selected run"
-        : `Add to “${selectedMission.title}” as a candidate source`;
+  const usedInFor = (link: Pick<SavedLinkSummary, "url">): ReadonlySet<string> =>
+    new Set(citingMissions(link).map((mission) => mission.id));
 
   // ── Batch intake: the client preview is advisory; this result line reports
   // exactly what the authoritative server accepted or skipped.
@@ -722,24 +702,14 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
       </Button>
     )
   ) : null;
-  const addToRunControl = openLink ? (
-    attachedToSelected(openLink) ? (
-      <span className="research-res-card__state">
-        <Icon name="ph:check" width={11} height={11} aria-hidden />
-        In this run
-      </span>
-    ) : selectedMission ? (
-      <Button
-        size="sm"
-        variant="primary"
-        leadingIcon="ph:plus"
-        disabled={attachBusy}
-        title={addHint(openLink)}
-        onClick={() => void attachToRun(openLink)}
-      >
-        Add to run
-      </Button>
-    ) : null
+  const useInControl = openLink ? (
+    <ResearchUseInMenu
+      runs={runs}
+      usedIn={usedInFor(openLink)}
+      onUse={(runId) => useLinkIn(openLink, runId)}
+      size="sm"
+      variant="primary"
+    />
   ) : null;
 
   return (
@@ -764,7 +734,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
       {context.activeFamiliar?.xResearchEnabled ? (
         <ResearchXSources
           familiar={context.activeFamiliar}
-          selectedMissionId={selectedMission?.id ?? null}
+          selectedMissionId={research.selected?.id ?? null}
           onMissionAttached={research.applyMission}
         />
       ) : null}
@@ -1153,7 +1123,6 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
             <div className="research-res__items" data-view={view}>
               {group.links.map((link) => {
                 const cited = citingMissions(link);
-                const inRun = attachedToSelected(link);
                 const article = link.xArticle;
                 const resource = resourceByLegacyId.get(link.id);
                 return (
@@ -1231,25 +1200,11 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
                         >
                           Open link
                         </Button>
-                        {inRun ? (
-                          <span className="research-res-card__state">
-                            <Icon name="ph:check" width={11} height={11} aria-hidden />
-                            In this run
-                          </span>
-                        ) : selectedMission ? (
-                          <Button
-                            size="xs"
-                            variant="secondary"
-                            leadingIcon="ph:plus"
-                            disabled={attachBusy}
-                            title={addHint(link)}
-                            onClick={() => void attachToRun(link)}
-                          >
-                            Add to run
-                          </Button>
-                        ) : (
-                          <span className="research-res-card__hint">Select a run to add</span>
-                        )}
+                        <ResearchUseInMenu
+                          runs={runs}
+                          usedIn={usedInFor(link)}
+                          onUse={(runId) => useLinkIn(link, runId)}
+                        />
                       </div>
                     </div>
                   </article>
@@ -1306,7 +1261,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
                     : null) ?? openLink.url,
                 })}
                 removeSlot={removeControl}
-                addToRunSlot={addToRunControl}
+                addToRunSlot={useInControl}
               />
             ) : (
               <>
@@ -1549,11 +1504,6 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
                 {removeControl}
               </div>
               <div className="research-res-overlay__primary-actions">
-                {!selectedMission ? (
-                  <span className="research-res-overlay__hint">
-                    Select a run to add this resource.
-                  </span>
-                ) : null}
                 {/* An ingested paper's saved URL IS its Hugging Face page —
                     `collectIngestUrls` canonicalises every reference to
                     huggingface.co/papers/<id> — so "Open link" already covers
@@ -1602,7 +1552,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
                 >
                   Open link
                 </Button>
-                {addToRunControl}
+                {useInControl}
               </div>
             </footer>
               </>

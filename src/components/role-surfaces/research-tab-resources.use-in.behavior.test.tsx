@@ -10,6 +10,10 @@ import { ResearchTabResources } from "./research-tab-resources.tsx";
 vi.mock("@opencoven/research-host/components/message-bubble", () => ({
   MarkdownBlock: ({ text }: { text: string }) => <pre>{text}</pre>,
 }));
+// The host Popover portals to document.body; draw its body inline while open.
+vi.mock("@opencoven/research-host/components/ui/popover", () => ({
+  Popover: ({ open, children }) => open ? children : null,
+}));
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -247,4 +251,65 @@ test("with no runs there is no Use in choice", async () => {
   expect(renderer.root.findAll((node) => node.type === StandardSelect && node.props.id === "research-resource-use-in"))
     .toHaveLength(0);
   expect(JSON.stringify(renderer.toJSON())).not.toMatch(/Use in/);
+});
+
+// ── Per-card "Use in…" (cave#7169): the run is named at the moment of use.
+
+function useInTriggers() {
+  return renderer.root.findAll((node) => node.type === "button" && textOf(node).trim() === "Use in…");
+}
+function runButtons() {
+  return renderer.root.findAll((node) => node.type === "button" && node.props.className === "research-res-use-in__run focus-ring");
+}
+
+test("a card’s Use in… lists every run by its clean name and adds the link to the one chosen", async () => {
+  const survey = mission("mission_a", "## Vector database survey");
+  const other = mission("mission_b", "Embedded analytics benchmark");
+  const { calls, selections } = await mount({ missions: [survey, other], post: () => ({ added: [], duplicates: [] }) });
+
+  const [trigger] = useInTriggers();
+  expect(useInTriggers()).toHaveLength(1);
+  expect(trigger.props["aria-haspopup"]).toBe("dialog");
+  expect(trigger.props["aria-expanded"]).toBe(false);
+  expect(runButtons()).toHaveLength(0);
+
+  await act(async () => { trigger.props.onClick(); });
+  expect(useInTriggers()[0].props["aria-expanded"]).toBe(true);
+  expect(runButtons().map((node) => textOf(node).trim())).toEqual([
+    "Vector database survey",
+    "Embedded analytics benchmark",
+  ]);
+
+  await act(async () => { await runButtons()[1].props.onClick(); });
+  await flush();
+  expect(calls.map((call) => [call.missionId, call.body.action, call.body.source?.url])).toEqual([
+    ["mission_b", "attach-source", "https://example.com/other"],
+  ]);
+  expect(selections).toEqual([]);
+  // Choosing closes the list.
+  expect(runButtons()).toHaveLength(0);
+  expect(useInTriggers()[0].props["aria-expanded"]).toBe(false);
+});
+
+test("a run that already uses the link is checked and can’t be chosen again", async () => {
+  const survey = mission("mission_a", "Vector database survey", [
+    { id: "source_1", title: "Other source", url: "https://example.com/other", sourceType: "web", status: "accepted" },
+  ]);
+  const other = mission("mission_b", "Embedded analytics benchmark");
+  await mount({ missions: [survey, other], post: () => ({ added: [], duplicates: [] }) });
+
+  await act(async () => { useInTriggers()[0].props.onClick(); });
+  const [used, free] = runButtons();
+  expect(used.props.disabled).toBe(true);
+  expect(textOf(used)).toMatch(/Already in this run/);
+  expect(free.props.disabled).toBe(false);
+  expect(textOf(free)).not.toMatch(/Already in this run/);
+});
+
+test("with no runs a card offers no Use in… and no dead-end hint", async () => {
+  await mount({ missions: [], post: () => ({ added: [], duplicates: [] }) });
+  expect(useInTriggers()).toHaveLength(0);
+  const text = JSON.stringify(renderer.toJSON());
+  expect(text).not.toMatch(/Select a run/);
+  expect(text).not.toMatch(/Add to run/);
 });

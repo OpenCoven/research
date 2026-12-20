@@ -60,22 +60,20 @@ test("cited-by is derived by cross-referencing normalized mission source urls", 
   assert.match(source, /Draft the brief/);
 });
 
-test("add-to-run uses the evidence ledger's attach-source candidate mechanism", () => {
-  // Same action, same shape: candidate status, web sourceType, on the
-  // currently selected mission via research.act.
+test("Use in attaches through the evidence ledger's attach-source candidate mechanism (cave#7169)", () => {
+  // Same action, same shape: candidate status, web sourceType, on the run the
+  // person named, via research.act.
   assert.match(source, /action: "attach-source"/);
   assert.match(source, /status: "candidate"/);
   assert.match(source, /sourceType: "web"/);
   assert.match(source, /: act\(run\.id, \{\s*action: "attach-source"/);
-  // No-mission and already-attached states are explicit instead of presenting
-  // an unexplained disabled action.
-  assert.match(source, /\) : selectedMission \? \(/);
-  assert.match(source, /disabled=\{attachBusy\}/);
-  assert.match(source, /Select a run on the Desk first/);
-  assert.match(source, /Select a run to add/);
-  assert.match(source, /In this run/);
-  // Already-attached links (deduped-key match) can't be attached twice.
-  assert.match(source, /selectedMission\.sources\.some\(\s*\(source\) => source\.url && savedLinkDedupeKey\(source\.url\) === key/);
+  // Cards and the open link offer one "Use in…" menu; the run is named at the
+  // moment of use, never taken from the Desk's selection.
+  assert.equal(source.match(/<ResearchUseInMenu\b/g)?.length, 2);
+  assert.doesNotMatch(source, /Add to run|Select a run|In this run|\bselectedMission\b/);
+  // A run that already has the link (deduped key) is marked, not re-added.
+  assert.match(source, /new Set\(citingMissions\(link\)\.map\(\(mission\) => mission\.id\)\)/);
+  assert.match(source, /const inRun = new Set\(run\.sources\.flatMap\(\(source\) => source\.url \? \[savedLinkDedupeKey\(source\.url\)\] : \[\]\)\)/);
 });
 
 test("remove is a two-step inline confirm wired to durable resources with compatibility fallback", () => {
@@ -89,7 +87,7 @@ test("remove is a two-step inline confirm wired to durable resources with compat
   // reimplementing a second, divergent delete path.
   assert.match(source, /const removeControl = openLink \? \(\s*confirmingRemove \? \(/);
   assert.match(source, /removeSlot=\{removeControl\}/);
-  assert.match(source, /addToRunSlot=\{addToRunControl\}/);
+  assert.match(source, /addToRunSlot=\{useInControl\}/);
   assert.match(source, />\s*Keep\s*<\/Button>/);
   assert.match(source, /setConfirmingRemove\(true\)/);
   assert.match(source, /resource \? await local\.remove\(resource\.id\) : await remove\(openLink\.id\)/);
@@ -300,7 +298,7 @@ test("batch save feedback speaks of links and keeps a duplicate-only draft unles
 test("resources filter by type before workflow-first grouping", () => {
   assert.match(
     source,
-    /groupSavedLinksByUsage\(\s*visibleLinks,\s*citedByIndex,\s*selectedMission\?\.id/,
+    /groupSavedLinksByUsage\(\s*visibleLinks,\s*citedByIndex\)/,
   );
   assert.doesNotMatch(source, /groupSavedLinks\(/);
   assert.match(source, /<SearchInput/);
@@ -324,8 +322,7 @@ test("resource cards and details keep actions in predictable footers", () => {
   assert.match(source, /className="research-res-card__footer"/);
   assert.match(source, /context\.openUrl\(link\.url\)/);
   assert.match(source, />\s*Open link\s*<\/Button>/);
-  assert.match(source, /In this run/);
-  assert.match(source, /Select a run to add/);
+  assert.match(source, /<ResearchUseInMenu\s+runs=\{runs\}\s+usedIn=\{usedInFor\(link\)\}/);
   assert.match(source, /className="research-res-overlay__primary-actions"/);
   assert.match(source, /context\.openUrl\(openLink\.url\)/);
   assert.match(styles, /\.research-res-card__footer/);
@@ -336,7 +333,7 @@ test("Resources mounts Grab from X inline without changing the five-tab host", (
   assert.match(source, /import \{ ResearchXSources \} from "\.\/research-x-sources\.tsx"/);
   assert.match(
     source,
-    /<ResearchXSources\s+familiar=\{context\.activeFamiliar\}\s+selectedMissionId=\{selectedMission\?\.id \?\? null\}\s+onMissionAttached=\{research\.applyMission\}/,
+    /<ResearchXSources\s+familiar=\{context\.activeFamiliar\}\s+selectedMissionId=\{research\.selected\?\.id \?\? null\}\s+onMissionAttached=\{research\.applyMission\}/,
   );
   assert.match(source, /<ResearchXSources[\s\S]*<form id="research-resource-import" className="research-res__intake"/);
 });
@@ -587,5 +584,5 @@ test("Use in is an optional, labelled run picker in the Add panel that never mov
   const rule = styles.match(/\.research-res__use-in-select \{([^}]*)\}/)?.[1] ?? "";
   assert.ok(rule.length > 0);
   assert.doesNotMatch(rule, /#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i);
-  assert.match(styles, /\.research-res__use-in-select \{ transition: none; \}/);
+  assert.match(styles, /\.research-res__use-in-select,\s*\.research-res-use-in__run \{ transition: none; \}/);
 });

@@ -84,6 +84,67 @@
   border-color: var(--accent-presence, var(--research-accent));
 }
 
+/* ── Use in… (Cave issue 7169): one quiet list of runs in a popover. A run that
+   already has the link reads as done, not as a disabled mystery. ── */
+.research-res-use-in {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 240px;
+  max-width: min(360px, calc(100vw - var(--space-8)));
+  max-height: min(320px, 60vh);
+  overflow-y: auto;
+  padding: var(--space-2);
+}
+.research-res-use-in__title {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.research-res-use-in__run {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(var(--space-1) / 2);
+  min-height: var(--touch-target);
+  justify-content: center;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.research-res-use-in__run:hover:not(:disabled) {
+  background: color-mix(in oklch, var(--research-accent) 12%, transparent);
+}
+.research-res-use-in__run:disabled {
+  cursor: default;
+  color: var(--text-secondary);
+}
+.research-res-use-in__name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.research-res-use-in__state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--research-accent);
+}
+
 /* ── Local evidence: dense authority-first rows, not a second card shelf. ── */
 .research-res__evidence {
   display: flex;
@@ -508,9 +569,7 @@
   color: var(--text-primary);
 }
 .research-res__intake-head p,
-.research-res__intake-head kbd,
-.research-res-card__hint,
-.research-res-overlay__hint {
+.research-res__intake-head kbd {
   margin: 0;
   font-size: var(--text-xs);
   color: var(--text-muted);
@@ -548,8 +607,7 @@
   gap: var(--space-1);
   flex-wrap: wrap;
 }
-.research-res__intake-types > span,
-.research-res-card__state {
+.research-res__intake-types > span {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -850,10 +908,6 @@
 .research-res-card__meta {
   color: var(--text-muted);
   white-space: nowrap;
-}
-.research-res-card__state {
-  flex: none;
-  color: var(--research-accent);
 }
 
 /* Rows variant: one horizontal line per resource. */
@@ -1412,7 +1466,6 @@
   background: color-mix(in oklch, var(--bg-base) 45%, transparent);
   border-top: 1px solid var(--border);
 }
-.research-res-overlay__hint { font-size: var(--text-xs); color: var(--text-muted); }
 .research-res-overlay__remove {
   display: flex;
   align-items: center;
@@ -1440,7 +1493,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .research-res-overlay__source-btn,
-  .research-res__use-in-select { transition: none; }
+  .research-res__use-in-select,
+  .research-res-use-in__run { transition: none; }
 }
 
 /* ── Responsive: follow the desk's container breakpoints. ── */
