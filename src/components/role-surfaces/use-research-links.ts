@@ -38,6 +38,10 @@ export type SaveLinksResult = {
   ok: boolean;
   added: number;
   duplicates: number;
+  /** The links this save created, so a caller can use them in a run (cave#7169). */
+  addedLinks: SavedLinkSummary[];
+  /** Links in the batch that were already saved, as the server echoed them. */
+  duplicateUrls: string[];
   failed: XArticleIngestFailure[];
   invalid?: string[];
   error?: string;
@@ -322,6 +326,8 @@ export function useResearchLinks() {
           ok: false,
           added: 0,
           duplicates: 0,
+          addedLinks: [],
+          duplicateUrls: [],
           failed: [],
           error: "Nothing to save.",
         };
@@ -338,6 +344,8 @@ export function useResearchLinks() {
             ok: false,
             added: 0,
             duplicates: 0,
+            addedLinks: [],
+            duplicateUrls: [],
             failed: [],
             error: responseError(data, `Couldn't save (HTTP ${res.status}).`),
           };
@@ -363,6 +371,8 @@ export function useResearchLinks() {
             ok: false,
             added: 0,
             duplicates: 0,
+            addedLinks: [],
+            duplicateUrls: [],
             failed: [],
             error: "Couldn't save a valid response.",
           };
@@ -373,6 +383,8 @@ export function useResearchLinks() {
           ok: true,
           added: added.length,
           duplicates: duplicates.length,
+          addedLinks: added.filter((link): link is SavedLinkSummary => link !== null),
+          duplicateUrls: duplicates,
           invalid,
           failed,
         };
@@ -381,6 +393,8 @@ export function useResearchLinks() {
           ok: false,
           added: 0,
           duplicates: 0,
+          addedLinks: [],
+          duplicateUrls: [],
           failed: [],
           error: "Couldn't save. Is the desktop reachable?",
         };

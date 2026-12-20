@@ -36,25 +36,32 @@
   color: var(--text-muted);
 }
 
-/* ── Add target: the run "Add to run" acts on (Cave issue 6921). Mirrors
-   Studio's run pickers (surface-research-studio.css .research-studio__select)
-   — a labelled control with one obvious current value — because that sheet
-   only loads with the Studio tab. ── */
-.research-res__target {
+/* ── Use in: the optional run a batch is added to, chosen beside Save (Cave
+   issue 7169). Mirrors Studio's run pickers (surface-research-studio.css
+   .research-studio__select), a labelled control with one obvious current
+   value, because that sheet only loads with the Studio tab. ── */
+.research-res__intake-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.research-res__use-in {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  flex-wrap: wrap;
   min-width: 0;
 }
-.research-res__target-label {
+.research-res__use-in-label {
   font-size: var(--text-sm);
   color: var(--text-muted);
 }
-.research-res__target-select {
+.research-res__use-in-select {
   appearance: none;
   -webkit-appearance: none;
-  max-width: 100%;
+  max-width: min(100%, 320px);
   min-width: 0;
   padding: var(--space-1) var(--space-8) var(--space-1) var(--space-3);
   border: 1px solid var(--border);
@@ -70,16 +77,10 @@
   cursor: pointer;
   transition: border-color 120ms ease;
 }
-.research-res__target-value {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.research-res__target-select:hover {
+.research-res__use-in-select:hover {
   border-color: color-mix(in oklch, var(--research-accent) 45%, transparent);
 }
-.research-res__target-select:focus-visible {
+.research-res__use-in-select:focus-visible {
   border-color: var(--accent-presence, var(--research-accent));
 }
 
@@ -1439,7 +1440,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .research-res-overlay__source-btn,
-  .research-res__target-select { transition: none; }
+  .research-res__use-in-select { transition: none; }
 }
 
 /* ── Responsive: follow the desk's container breakpoints. ── */
@@ -1494,6 +1495,12 @@
   .research-res-catalog-row__actions .ui-btn { flex: 1; }
   .research-res-catalog-row__state { align-self: flex-start; }
   .research-res__intake-footer .ui-btn { width: 100%; }
+  .research-res__intake-actions,
+  .research-res__use-in {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .research-res__use-in-select { max-width: none; }
   .research-res__items[data-view="grid"] { grid-template-columns: 1fr; }
   /* Single column already: capping here would re-create the gap this fixes. */
   .research-res-card[data-view="grid"] { max-width: none; }

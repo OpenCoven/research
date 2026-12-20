@@ -1,0 +1,250 @@
+// @ts-nocheck — react-test-renderer ships no types; this is a rendered surface behavior test.
+import React from "react";
+import { act, create } from "react-test-renderer";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { LiveRegionProvider } from "@opencoven/research-host-test/components/ui/live-region";
+import { StandardSelect } from "@opencoven/research-host-test/components/ui/select";
+import { ResearchTabResources } from "./research-tab-resources.tsx";
+
+vi.mock("@opencoven/research-host/components/message-bubble", () => ({
+  MarkdownBlock: ({ text }: { text: string }) => <pre>{text}</pre>,
+}));
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+// cave#7169: "Use in" is chosen per action and starts unselected. Saving
+// never reaches into the Desk's selected run; it adds links to a run only when
+// the person names one in the Add panel.
+
+const ADDED_AT = "2026-12-01T00:00:00.000Z";
+const existing = {
+  id: "saved_existing",
+  url: "https://example.com/other",
+  category: "other",
+  title: "Other source",
+  addedAt: ADDED_AT,
+  source: "desk",
+};
+const summary = (id: string, url: string, title: string) => ({
+  id, url, title, category: "other", addedAt: ADDED_AT, source: "desk",
+});
+const mission = (id: string, title: string, sources = []) => ({
+  id,
+  title,
+  familiarId: "familiar_a",
+  status: "completed",
+  sources,
+  createdAt: "2026-12-09T15:00:00.000Z",
+  updatedAt: "2026-12-09T15:00:00.000Z",
+});
+const context = {
+  activeFamiliar: { id: "familiar_a", name: "Sage" },
+  openUrl: () => {},
+};
+
+let renderer;
+const originalFetch = globalThis.fetch;
+afterEach(async () => {
+  if (renderer) await act(async () => renderer.unmount());
+  renderer = undefined;
+  globalThis.fetch = originalFetch;
+});
+
+const flush = async () => {
+  for (let i = 0; i < 6; i += 1) {
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  }
+};
+const textOf = (node) =>
+  typeof node === "string"
+    ? node
+    : (node.children ?? []).map((child) => textOf(child)).join("");
+
+/** Mount the tab against a links store that answers the save with `post`. */
+async function mount({ missions, post, links = [existing], acts = () => ({ ok: true }) }) {
+  const calls = [];
+  const selections = [];
+  let stored = links;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    if (url === "/api/research/links" && init?.method === "POST") {
+      const answer = post(JSON.parse(String(init.body)).text);
+      stored = [...stored, ...answer.added];
+      return Response.json({ ok: true, invalid: [], failed: [], ...answer });
+    }
+    if (url === "/api/research/links") return Response.json({ ok: true, links: stored });
+    if (url === "/api/research/resources") return Response.json({ ok: true, resources: [] });
+    throw new Error(`unexpected fetch ${url}`);
+  };
+  const research = {
+    missions,
+    selected: missions[0] ?? null,
+    selectedId: missions[0]?.id ?? null,
+    select: (id) => { selections.push(id); },
+    act: async (missionId, body) => {
+      calls.push({ missionId, body });
+      return acts(missionId, body);
+    },
+    applyMission: () => {},
+  };
+  await act(async () => {
+    renderer = create(
+      <LiveRegionProvider>
+        <ResearchTabResources research={research} context={context} onNavigate={() => {}} />
+      </LiveRegionProvider>,
+    );
+  });
+  await flush();
+  return { calls, selections };
+}
+
+function button(label) {
+  return renderer.root.find((node) => node.type === "button" && textOf(node).trim() === label);
+}
+async function openAdd() {
+  await act(async () => { button("Add links").props.onClick(); });
+}
+async function paste(text) {
+  const field = renderer.root.find((node) => node.type === "textarea" && node.props.id === "research-resource-intake");
+  await act(async () => { field.props.onChange({ target: { value: text } }); });
+}
+function useIn() {
+  return renderer.root.find((node) => node.type === StandardSelect && node.props.id === "research-resource-use-in");
+}
+async function submit() {
+  const form = renderer.root.find((node) => node.type === "form" && node.props.id === "research-resource-import");
+  await act(async () => { await form.props.onSubmit({ preventDefault() {} }); });
+  await flush();
+}
+function status() {
+  return textOf(renderer.root.find((node) => node.type === "p" && node.props.className === "research-res__save-status"));
+}
+function submitLabel() {
+  const form = renderer.root.find((node) => node.type === "form" && node.props.id === "research-resource-import");
+  return textOf(form.find((node) => node.type === "button" && node.props.type === "submit")).trim();
+}
+
+test("Use in starts unselected, and Save without a run only saves", async () => {
+  const survey = mission("mission_a", "## Vector database survey");
+  const { calls, selections } = await mount({
+    missions: [survey],
+    post: () => ({
+      added: [summary("saved_1", "https://a.example/one", "One"), summary("saved_2", "https://b.example/two", "Two")],
+      duplicates: [],
+    }),
+  });
+  await openAdd();
+  const picker = useIn();
+  expect(picker.props.label).toBe("Use in");
+  expect(picker.props.value).toBe("");
+  expect(picker.props.options.map((option) => option.label)).toEqual([
+    "Just save for now",
+    "Vector database survey",
+  ]);
+  expect(submitLabel()).toBe("Save links");
+
+  await paste("https://a.example/one\nhttps://b.example/two");
+  expect(submitLabel()).toBe("Save 2 links");
+  await submit();
+
+  expect(calls).toEqual([]);
+  expect(selections).toEqual([]);
+  expect(status()).toBe("Saved 2 links.");
+});
+
+test("Save with a run chosen adds every saved and already-saved link to that run", async () => {
+  const survey = mission("mission_a", "Vector database survey");
+  const other = mission("mission_b", "Embedded analytics benchmark");
+  const { calls, selections } = await mount({
+    missions: [survey, other],
+    post: () => ({
+      added: [summary("saved_1", "https://a.example/one", "One")],
+      duplicates: ["https://example.com/other"],
+    }),
+  });
+  await openAdd();
+  await act(async () => { useIn().props.onChange("mission_b"); });
+  await paste("https://a.example/one, https://example.com/other");
+  expect(submitLabel()).toBe("Save and use in “Embedded analytics benchmark”");
+  await submit();
+
+  expect(calls.map((call) => [call.missionId, call.body.action, call.body.source?.url, call.body.source?.title]))
+    .toEqual([
+      ["mission_b", "attach-source", "https://a.example/one", "One"],
+      ["mission_b", "attach-source", "https://example.com/other", "Other source"],
+    ]);
+  expect(calls.every((call) => call.body.source.status === "candidate")).toBe(true);
+  // The Desk's selected run is never moved by a Resources choice.
+  expect(selections).toEqual([]);
+  expect(status()).toBe("Saved 1 link · 1 already saved. Added 2 links to “Embedded analytics benchmark”.");
+});
+
+test("a batch of already-saved links can still be added to a run", async () => {
+  const survey = mission("mission_a", "Vector database survey");
+  const { calls } = await mount({
+    missions: [survey],
+    post: () => ({ added: [], duplicates: ["https://example.com/other"] }),
+  });
+  await openAdd();
+  await paste("https://example.com/other");
+  const saveButton = () => renderer.root.find((node) => node.type === "button" && node.props.type === "submit");
+  expect(saveButton().props.disabled).toBe(true);
+  await act(async () => { useIn().props.onChange("mission_a"); });
+  expect(saveButton().props.disabled).toBe(false);
+  await submit();
+
+  expect(calls.map((call) => call.body.source?.url)).toEqual(["https://example.com/other"]);
+  expect(status()).toBe("That link was already saved. Added 1 link to “Vector database survey”.");
+});
+
+test("a link already in the chosen run is never added twice", async () => {
+  const survey = mission("mission_a", "Vector database survey", [
+    { id: "source_1", title: "Other source", url: "https://example.com/other", sourceType: "web", status: "accepted" },
+  ]);
+  const { calls } = await mount({
+    missions: [survey],
+    post: () => ({
+      added: [summary("saved_1", "https://a.example/one", "One")],
+      duplicates: ["https://example.com/other"],
+    }),
+  });
+  await openAdd();
+  await act(async () => { useIn().props.onChange("mission_a"); });
+  await paste("https://a.example/one https://example.com/other");
+  await submit();
+
+  expect(calls.map((call) => call.body.source?.url)).toEqual(["https://a.example/one"]);
+  expect(status()).toBe(
+    "Saved 1 link · 1 already saved. Added 1 link to “Vector database survey”; 1 was already there.",
+  );
+});
+
+test("a link that can’t be added is counted, and the rest are still added", async () => {
+  const survey = mission("mission_a", "Vector database survey");
+  const { calls } = await mount({
+    missions: [survey],
+    post: () => ({
+      added: [summary("saved_1", "https://a.example/one", "One"), summary("saved_2", "https://b.example/two", "Two")],
+      duplicates: [],
+    }),
+    acts: (_id, body) => body.source?.url === "https://a.example/one"
+      ? { ok: false, error: "Run is busy" }
+      : { ok: true },
+  });
+  await openAdd();
+  await act(async () => { useIn().props.onChange("mission_a"); });
+  await paste("https://a.example/one https://b.example/two");
+  await submit();
+
+  expect(calls).toHaveLength(2);
+  expect(status()).toBe("Saved 2 links. Added 1 link to “Vector database survey”; 1 couldn’t be added.");
+});
+
+test("with no runs there is no Use in choice", async () => {
+  await mount({ missions: [], post: () => ({ added: [], duplicates: [] }) });
+  await openAdd();
+  expect(renderer.root.findAll((node) => node.type === StandardSelect && node.props.id === "research-resource-use-in"))
+    .toHaveLength(0);
+  expect(JSON.stringify(renderer.toJSON())).not.toMatch(/Use in/);
+});

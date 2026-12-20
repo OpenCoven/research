@@ -55,6 +55,7 @@ import {
 import type { ResearchMission } from "@opencoven/research-host/lib/research-missions";
 import type { ResourceManifestV1 } from "@opencoven/research-host/lib/research-resource-contracts";
 import { resourceForQueryHit } from "../../lib/research-resource-client.ts";
+import { runChoices } from "../../lib/research-run-names.ts";
 import { useFocusTrap } from "@opencoven/research-host/lib/use-focus-trap";
 import {
   MAX_X_ARTICLES_PER_INGEST,
@@ -125,6 +126,28 @@ function localResourceCount(count: number): string {
   return `${count} local ${count === 1 ? "resource" : "resources"}`;
 }
 
+function linkCount(count: number): string {
+  return `${count} ${count === 1 ? "link" : "links"}`;
+}
+
+/** What a "Use in" step did, in one sentence (cave#7169). */
+function useInSummary(label: string, added: number, there: number, failed: number): string {
+  const run = `“${label}”`;
+  if (added === 0 && failed === 0) return there > 0 ? `Already in ${run}.` : "";
+  const parts = [added > 0 ? `Added ${linkCount(added)} to ${run}` : `Couldn’t add ${linkCount(failed)} to ${run}`];
+  if (there > 0) parts.push(`${there} ${there === 1 ? "was" : "were"} already there`);
+  if (added > 0 && failed > 0) parts.push(`${failed} couldn’t be added`);
+  return `${parts.join("; ")}.`;
+}
+
+type AttachableLink = Pick<SavedLinkSummary, "url" | "title"> & {
+  id?: string;
+  xArticle?: SavedLinkSummary["xArticle"];
+};
+
+// Distinct ids for sources attached in the same millisecond by one batch.
+let attachSequence = 0;
+
 export function ResearchTabResources({ research, context, onNavigate }: ResearchTabProps) {
   const { links, loading, error, load, save, loadDetail, remove } = useResearchLinks();
   const local = useResearchResources();
@@ -139,6 +162,9 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
     if (importOpen) importField.current?.focus();
   }, [importOpen]);
   const [draft, setDraft] = useState("");
+  // cave#7169: the run a batch is used in is chosen here, per save, and starts
+  // unselected. It never reads or moves the Desk's selected run.
+  const [useInId, setUseInId] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
   const [saveFailures, setSaveFailures] = useState<XArticleIngestFailure[]>([]);
@@ -176,6 +202,9 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
   const selectedMission = research.selected;
   const act = research.act;
   const intake = useMemo(() => summarizeLinkIntake(draft, links), [draft, links]);
+  const runs = useMemo(() => runChoices(research.missions), [research.missions]);
+  const useInRun = runs.find((run) => run.id === useInId) ?? null;
+
   const resourceByLegacyId = useMemo(() => new Map(
     local.resources.flatMap((resource) => resource.legacySavedLink
       ? [[resource.legacySavedLink.id, resource] as const]
@@ -190,6 +219,12 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
     return [...candidates.values()];
   }, [intake.duplicates, intake.ready]);
   const xArticleOverLimit = xArticleCandidates.length > MAX_X_ARTICLES_PER_INGEST;
+  // A batch of already-saved links has nothing new to save, but it can still
+  // be used in a run, so naming a run makes it submittable (cave#7169).
+  const canSave = !xArticleOverLimit && (
+    intake.canSubmit
+    || (useInRun !== null && intake.duplicates.length > 0 && !intake.overLimit)
+  );
 
   const selectView = useCallback((next: ResourceView) => {
     setView(next);
@@ -324,26 +359,34 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
     );
   }, [selectedMission]);
 
+  // One attach path for every "Use in" (cave#7169): an X Article attaches by
+  // its saved id so the run reads the ingested article; anything else lands
+  // as a candidate source, exactly as the evidence ledger's manual attach.
+  const attachLink = useCallback((run: ResearchMission, link: AttachableLink) => {
+    attachSequence += 1;
+    return link.xArticle && link.id
+      ? act(run.id, {
+          action: "attach-saved-link",
+          savedLinkId: link.id,
+          familiarId: run.familiarId,
+        })
+      : act(run.id, {
+          action: "attach-source",
+          source: {
+            id: `save-${Date.now().toString(36)}-${attachSequence.toString(36)}`,
+            title: link.title,
+            url: link.url,
+            sourceType: "web",
+            status: "candidate",
+          },
+        });
+  }, [act]);
+
   const attachToRun = useCallback(async (link: SavedLinkSummary) => {
     if (!selectedMission) return;
     setAttachBusy(true);
     try {
-      const result = link.xArticle
-        ? await act(selectedMission.id, {
-            action: "attach-saved-link",
-            savedLinkId: link.id,
-            familiarId: selectedMission.familiarId,
-          })
-        : await act(selectedMission.id, {
-            action: "attach-source",
-            source: {
-              id: `save-${Date.now().toString(36)}`,
-              title: link.title,
-              url: link.url,
-              sourceType: "web",
-              status: "candidate",
-            },
-          });
+      const result = await attachLink(selectedMission, link);
       if (result.ok) {
         announce(`Added to “${selectedMission.title}” as a candidate source.`);
       } else {
@@ -352,7 +395,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
     } finally {
       setAttachBusy(false);
     }
-  }, [selectedMission, act, announce]);
+  }, [selectedMission, attachLink, announce]);
 
   const addHint = (link: SavedLinkSummary): string =>
     !selectedMission
@@ -365,7 +408,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
   // exactly what the authoritative server accepted or skipped.
   const onSave = async (event: FormEvent) => {
     event.preventDefault();
-    if (saving || !intake.canSubmit || xArticleOverLimit) return;
+    if (saving || !canSave) return;
     const submittedDraft = draft;
     const submittedActualXArticleIds = new Set(
       intake.ready.flatMap((url) => {
@@ -400,34 +443,62 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
         result.failed.length === 1 ? "X Article" : "X Articles"
       }.`;
     } else if (result.added === 0 && result.duplicates > 0) {
-      message = `All ${result.duplicates} ${
-        result.duplicates === 1 ? "resource was" : "resources were"
-      } already saved.`;
+      message = result.duplicates === 1
+        ? "That link was already saved."
+        : `All ${result.duplicates} links were already saved.`;
     } else if (result.added === 0) {
       message = "No links found. Paste full http:// or https:// URLs.";
     } else {
-      message = `Saved ${result.added} ${
-        result.added === 1 ? "resource" : "resources"
-      }${
-        result.duplicates > 0
-          ? ` · skipped ${result.duplicates} ${
-              result.duplicates === 1 ? "duplicate" : "duplicates"
-            }`
-          : ""
+      message = `Saved ${linkCount(result.added)}${
+        result.duplicates > 0 ? ` · ${result.duplicates} already saved` : ""
       }${result.failed.length > 0
         ? ` · ${result.failed.length} ${
-          result.failed.length === 1 ? "X Article couldn't" : "X Articles couldn't"
+          result.failed.length === 1 ? "X Article couldn’t" : "X Articles couldn’t"
         } be saved`
         : ""
       }.`;
-      if (result.added > 0) {
-        const remaining = [...new Set([
-          ...result.failed.map((failure) => failure.url),
-          ...(result.invalid ?? []),
-          ...batchRows.filter((row) => row.state === "Invalid").map((row) => row.url),
-        ])];
-        setDraft((current) => current === submittedDraft ? remaining.join("\n") : current);
+    }
+
+    // cave#7169: with a run named in "Use in", every link this batch saved or
+    // found already saved is added to that run, one at a time, skipping any
+    // the run already has. The Desk's selected run is never consulted.
+    let usedAny = false;
+    const run = useInRun
+      ? research.missions.find((mission) => mission.id === useInRun.id) ?? null
+      : null;
+    if (result.ok && run && useInRun) {
+      const saved = new Map(links.map((link) => [savedLinkDedupeKey(link.url), link] as const));
+      const targets = new Map<string, AttachableLink>();
+      for (const link of result.addedLinks) targets.set(savedLinkDedupeKey(link.url), link);
+      for (const url of result.duplicateUrls) {
+        const key = savedLinkDedupeKey(url);
+        if (!targets.has(key)) targets.set(key, saved.get(key) ?? { url, title: url });
       }
+      const inRun = new Set(run.sources.flatMap((source) => source.url ? [savedLinkDedupeKey(source.url)] : []));
+      let added = 0;
+      let there = 0;
+      let failed = 0;
+      for (const [key, link] of targets) {
+        if (inRun.has(key)) {
+          there += 1;
+          continue;
+        }
+        const outcome = await attachLink(run, link);
+        if (outcome.ok) added += 1;
+        else failed += 1;
+      }
+      usedAny = added > 0 || there > 0;
+      const note = useInSummary(useInRun.label, added, there, failed);
+      if (note) message = `${message} ${note}`;
+    }
+
+    if (result.ok && (result.added > 0 || usedAny)) {
+      const remaining = [...new Set([
+        ...result.failed.map((failure) => failure.url),
+        ...(result.invalid ?? []),
+        ...batchRows.filter((row) => row.state === "Invalid").map((row) => row.url),
+      ])];
+      setDraft((current) => current === submittedDraft ? remaining.join("\n") : current);
     }
     if (!totalSaveFailure) announce(message, "polite");
     setSaveStatus(message);
@@ -437,7 +508,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
     const submitsBatch = event.key === "Enter" && (event.metaKey || event.ctrlKey);
     if (!submitsBatch) return;
     event.preventDefault();
-    if (intake.canSubmit && !saving) event.currentTarget.form?.requestSubmit();
+    if (canSave && !saving) event.currentTarget.form?.requestSubmit();
   };
 
   // ── Detail overlay: focus-trapped dialog over the open link.
@@ -680,37 +751,9 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
         </span>
         <Button size="sm" variant={links.length ? "secondary" : "primary"} aria-controls="research-resource-import"
           aria-expanded={importOpen} onClick={() => setImportOpen(!importOpen)}>
-          {importOpen ? "Close import" : "Add resources"}
+          {importOpen ? "Close" : "Add links"}
         </Button>
       </header>
-
-      {/* cave#6921: "Add to run" and the "In this run" shelf act on the Desk's
-          selected run. Name it here, before any Add, with the labelled picker
-          pattern Studio uses for "Draft from"; changing it moves the Desk
-          selection itself, so every surface keeps one target. The primitive's
-          aria-label names the control, so the run is its description. */}
-      {research.missions.length > 0 ? (
-        <div className="research-res__target">
-          <label className="research-res__target-label" htmlFor="research-resource-target">
-            Adding to
-          </label>
-          <StandardSelect<string>
-            id="research-resource-target"
-            label="Adding to"
-            className="research-res__target-select focus-ring"
-            showCaret={false}
-            value={selectedMission?.id ?? ""}
-            aria-describedby="research-resource-target-value"
-            onChange={research.select}
-            options={research.missions.map((mission) => ({ value: mission.id, label: mission.title }))}
-            renderValue={(selected) => (
-              <span id="research-resource-target-value" className="research-res__target-value">
-                {selected?.label ?? "Select a run"}
-              </span>
-            )}
-          />
-        </div>
-      ) : null}
 
       {/* cave-lsj8u: src/app/api/x/ never landed, so this section's every
           fetch (/api/x/sources, /posts/search, /posts/lookup) 404s and it
@@ -729,7 +772,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
       {importOpen && <form id="research-resource-import" className="research-res__intake" onSubmit={onSave}>
         <div className="research-res__intake-head">
           <div>
-            <label htmlFor="research-resource-intake">Add resources</label>
+            <label htmlFor="research-resource-intake">Add links</label>
             <p id="research-resource-intake-help">
               Paste up to {MAX_LINKS_PER_SAVE} links, separated by commas or line breaks.
             </p>
@@ -780,15 +823,39 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
               </span>
             ) : null}
           </div>
-          <Button
-            type="submit"
-            size="sm"
-            variant="primary"
-            loading={saving}
-            disabled={saving || !intake.canSubmit || xArticleOverLimit}
-          >
-            Save resources
-          </Button>
+          <div className="research-res__intake-actions">
+            {runs.length > 0 ? (
+              <div className="research-res__use-in">
+                <label className="research-res__use-in-label" htmlFor="research-resource-use-in">
+                  Use in
+                </label>
+                <StandardSelect<string>
+                  id="research-resource-use-in"
+                  label="Use in"
+                  className="research-res__use-in-select focus-ring"
+                  value={useInId}
+                  onChange={setUseInId}
+                  options={[
+                    { value: "", label: "Just save for now" },
+                    ...runs.map((run) => ({ value: run.id, label: run.label })),
+                  ]}
+                />
+              </div>
+            ) : null}
+            <Button
+              type="submit"
+              size="sm"
+              variant="primary"
+              loading={saving}
+              disabled={saving || !canSave}
+            >
+              {useInRun
+                ? `Save and use in “${useInRun.label}”`
+                : intake.ready.length > 0
+                  ? `Save ${linkCount(intake.ready.length)}`
+                  : "Save links"}
+            </Button>
+          </div>
         </div>
       </form>}
       {saveStatus ? (

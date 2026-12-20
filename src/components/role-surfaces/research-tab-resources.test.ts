@@ -66,7 +66,7 @@ test("add-to-run uses the evidence ledger's attach-source candidate mechanism", 
   assert.match(source, /action: "attach-source"/);
   assert.match(source, /status: "candidate"/);
   assert.match(source, /sourceType: "web"/);
-  assert.match(source, /await act\(selectedMission\.id, \{/);
+  assert.match(source, /: act\(run\.id, \{\s*action: "attach-source"/);
   // No-mission and already-attached states are explicit instead of presenting
   // an unexplained disabled action.
   assert.match(source, /\) : selectedMission \? \(/);
@@ -235,7 +235,7 @@ test("the paper reader opens directly into a near-bezelless focus mode", () => {
 
 test("resources expose a labeled multiline batch intake with truthful preview", () => {
   assert.match(source, /summarizeLinkIntake\(draft, links\)/);
-  assert.match(source, /<label htmlFor="research-resource-intake">Add resources<\/label>/);
+  assert.match(source, /<label htmlFor="research-resource-intake">Add links<\/label>/);
   assert.match(source, /<textarea[\s\S]*id="research-resource-intake"/);
   assert.match(
     source,
@@ -262,11 +262,14 @@ test("resources expose a labeled multiline batch intake with truthful preview", 
   );
   assert.match(source, /event\.metaKey \|\| event\.ctrlKey/);
   assert.match(source, /event\.currentTarget\.form\?\.requestSubmit\(\)/);
-  assert.match(source, />\s*Save resources\s*<\/Button>/);
+  // The button says what Save will do: save, or save and use in a named run.
+  assert.match(source, /`Save and use in “\$\{useInRun\.label\}”`/);
+  assert.match(source, /`Save \$\{linkCount\(intake\.ready\.length\)\}`/);
+  assert.match(source, /: "Save links"\}/);
   assert.doesNotMatch(source, /research-res__saverow/);
 });
 
-test("batch save feedback uses resource vocabulary and preserves duplicate-only drafts", () => {
+test("batch save feedback speaks of links and keeps a duplicate-only draft unless it was used in a run", () => {
   assert.match(
     source,
     /const submittedDraft = draft;[\s\S]{0,600}setSaving\(true\);\s*const result = await save\(submittedDraft\)/,
@@ -276,10 +279,10 @@ test("batch save feedback uses resource vocabulary and preserves duplicate-only 
   assert.doesNotMatch(source, /announce\(message, totalSaveFailure \? "assertive" : "polite"\)/);
   assert.match(source, /No links found\. Paste full http:\/\/ or https:\/\/ URLs\./);
   assert.match(source, /All \$\{result\.duplicates\}[\s\S]{0,160}already saved/);
-  assert.match(source, /Saved \$\{result\.added\}[\s\S]{0,160}resource/);
+  assert.match(source, /Saved \$\{linkCount\(result\.added\)\}/);
   assert.match(
     source,
-    /if \(result\.added > 0\)[\s\S]*setDraft\(\(current\) => current === submittedDraft \? remaining\.join\("\\n"\) : current\)/,
+    /if \(result\.ok && \(result\.added > 0 \|\| usedAny\)\)[\s\S]*setDraft\(\(current\) => current === submittedDraft \? remaining\.join\("\\n"\) : current\)/,
     "a completed save only clears the batch that was actually submitted",
   );
   assert.match(
@@ -566,25 +569,23 @@ test("the X Article reader keeps focus, selection, and overflow on the same boun
   assert.match(ruleBody(".research-x-article-reader", narrowAt), /max-block-size: 44vh/);
 });
 
-test("the Add to run target is a visible, labelled run picker that moves the Desk selection (cave#6921)", () => {
-  // Same pattern as Studio's run pickers: a visible label bound to the host
-  // StandardSelect, drawn only when there is a run to target, whose value is
-  // the Desk selection.
-  assert.match(source, /htmlFor="research-resource-target">\s*Adding to\s*<\/label>/);
-  assert.match(source, /<StandardSelect<string>\s*id="research-resource-target"\s*label="Adding to"/);
-  assert.match(source, /value=\{selectedMission\?\.id \?\? ""\}/);
-  assert.match(source, /onChange=\{research\.select\}/);
-  assert.match(source, /research\.missions\.length > 0 \?/);
-  // It sits above every Add control: before the X sources, the import form,
-  // and the shelves whose cards carry "Add to run".
-  const target = source.indexOf('className="research-res__target"');
-  assert.ok(target > source.indexOf("</header>"));
-  assert.ok(target < source.indexOf("<ResearchXSources"));
-  assert.ok(target < source.indexOf('id="research-resource-import"'));
-  assert.ok(target < source.indexOf("groups.map((group) =>"));
+test("Use in is an optional, labelled run picker in the Add panel that never moves the Desk selection (cave#7169)", () => {
+  // cave#7169 supersedes cave#6921's page-level "Adding to" picker: the run is
+  // named at the moment of the action, so nothing acts on a hidden selection.
+  assert.doesNotMatch(source, /research-resource-target|Adding to/);
+  assert.doesNotMatch(source, /research\.select\b/);
+  assert.match(source, /htmlFor="research-resource-use-in">\s*Use in\s*<\/label>/);
+  assert.match(source, /<StandardSelect<string>\s*id="research-resource-use-in"\s*label="Use in"/);
+  assert.match(source, /\{ value: "", label: "Just save for now" \}/);
+  assert.match(source, /const \[useInId, setUseInId\] = useState\(""\)/);
+  assert.match(source, /runs\.length > 0 \?/);
+  // It lives inside the Add panel, beside Save.
+  const useIn = source.indexOf('id="research-resource-use-in"');
+  assert.ok(useIn > source.indexOf('id="research-resource-import"'));
+  assert.ok(useIn < source.indexOf("</form>"));
   // Semantic tokens only, and motion honours reduced-motion.
-  const rule = styles.match(/\.research-res__target-select \{([^}]*)\}/)?.[1] ?? "";
+  const rule = styles.match(/\.research-res__use-in-select \{([^}]*)\}/)?.[1] ?? "";
   assert.ok(rule.length > 0);
   assert.doesNotMatch(rule, /#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i);
-  assert.match(styles, /\.research-res__target-select \{ transition: none; \}/);
+  assert.match(styles, /\.research-res__use-in-select \{ transition: none; \}/);
 });
