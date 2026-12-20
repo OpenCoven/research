@@ -821,7 +821,6 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
             ) : null}
             <Button
               type="submit"
-              size="sm"
               variant="primary"
               loading={saving}
               disabled={saving || !canSave}
@@ -1230,8 +1229,8 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
           <span className="research-res__nudge-mark" aria-hidden>✦</span>
           <span className="research-res__nudge-text">
             {uncitedCount === 1
-              ? "1 saved link isn’t used in any run yet."
-              : `${uncitedCount} saved links aren’t used in any run yet.`} Start a brief with them?
+              ? "1 saved link isn’t used in any run yet. Start a brief with it?"
+              : `${uncitedCount} saved links aren’t used in any run yet. Start a brief with them?`}
           </span>
           <Button size="xs" variant="primary" onClick={() => onNavigate("prompt")}>
             Draft the brief

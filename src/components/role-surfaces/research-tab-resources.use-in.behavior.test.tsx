@@ -385,3 +385,21 @@ test("the paste preview counts links in the same words as the Save button", asyn
   await paste("https://example.com/other");
   expect(preview()).toMatch(/^That link is already saved\./);
 });
+
+test("the nudge speaks of one unused link as “it”, and of several as “them”", async () => {
+  const nudge = () => textOf(renderer.root.find((node) => node.props.className === "research-res__nudge-text"));
+  await mount({ missions: [], post: () => ({ added: [], duplicates: [] }) });
+  expect(nudge()).toBe("1 saved link isn’t used in any run yet. Start a brief with it?");
+  const fresh = summary("saved_fresh", "https://fresh.example/new", "Fresh source");
+  await mount({ missions: [], links: [existing, fresh], post: () => ({ added: [], duplicates: [] }) });
+  expect(nudge()).toBe("2 saved links aren’t used in any run yet. Start a brief with them?");
+});
+
+test("Save is the same height as the Use in picker beside it", async () => {
+  await mount({ missions: [mission("mission_a", "Vector database survey")], post: () => ({ added: [], duplicates: [] }) });
+  await openAdd();
+  const save = renderer.root.find((node) => typeof node.type !== "string" && node.props.type === "submit");
+  // The picker is a default-height control (var(--space-8)); a small button
+  // beside it sits 6px short.
+  expect(save.props.size ?? "md").toBe("md");
+});
