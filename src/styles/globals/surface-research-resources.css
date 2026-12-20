@@ -69,19 +69,12 @@
   color: var(--text-muted);
 }
 .research-res__use-in-select {
-  appearance: none;
-  -webkit-appearance: none;
   max-width: min(100%, 320px);
   min-width: 0;
-  padding: var(--space-1) var(--space-8) var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   background-color: color-mix(in oklch, var(--bg-base) 55%, transparent);
-  background-image: linear-gradient(45deg, transparent 50%, var(--text-muted) 50%),
-    linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
-  background-position: calc(100% - 16px) center, calc(100% - 11px) center;
-  background-size: 5px 5px, 5px 5px;
-  background-repeat: no-repeat;
   font-size: var(--text-sm);
   color: var(--text-primary);
   cursor: pointer;

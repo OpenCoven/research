@@ -588,3 +588,12 @@ test("Use in is an optional, labelled run picker in the Add panel that never mov
   assert.doesNotMatch(rule, /#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i);
   assert.match(styles, /\.research-res__use-in-select,\s*\.research-res-use-in__run \{ transition: none; \}/);
 });
+
+test("Use in picker draws one arrow: the shared select's own (cave#7169)", () => {
+  const rule = styles.match(/\.research-res__use-in-select \{([^}]*)\}/)?.[1] ?? "";
+  assert.ok(rule, "the Use in select keeps its own sizing rule");
+  // StandardSelect renders ph:caret-down-bold inside the trigger; a second,
+  // painted caret (a leftover from the native <select>) doubles it.
+  assert.doesNotMatch(rule, /background-image|appearance/);
+  assert.match(source, /className="research-res__use-in-select focus-ring"/);
+});
