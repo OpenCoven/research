@@ -14,16 +14,18 @@ test("a run name drops markdown marks so the picker reads as plain words", () =>
   assert.equal(cleanRunName("C# patterns"), "C# patterns");
 });
 
-test("runs that share a name are told apart by the day they started", () => {
+// The day leads, so a long name cut off at the end of a picker, a button or a
+// menu row still shows which run it is (cave#7169 review).
+test("runs that share a name are told apart by the day they started, first", () => {
   const choices = runChoices([
     { id: "a", title: "## Same", createdAt: "2026-12-09T15:00:00.000Z", updatedAt: "2026-12-09T15:00:00.000Z" },
     { id: "b", title: "Other", createdAt: "2026-12-10T15:00:00.000Z", updatedAt: "2026-12-10T15:00:00.000Z" },
     { id: "c", title: "Same", createdAt: "2026-12-12T15:00:00.000Z", updatedAt: "2026-12-12T15:00:00.000Z" },
   ]);
   assert.deepEqual(choices, [
-    { id: "a", label: "Same · Dec 9" },
+    { id: "a", label: "Dec 9 · Same" },
     { id: "b", label: "Other" },
-    { id: "c", label: "Same · Dec 12" },
+    { id: "c", label: "Dec 12 · Same" },
   ]);
 });
 
@@ -32,7 +34,7 @@ test("runs that share a name and a day still get distinct labels", () => {
     { id: "a", title: "Same", createdAt: "2026-12-09T10:00:00.000Z", updatedAt: "2026-12-09T10:00:00.000Z" },
     { id: "b", title: "Same", createdAt: "2026-12-09T16:00:00.000Z", updatedAt: "2026-12-09T16:00:00.000Z" },
   ]);
-  assert.deepEqual(choices.map((choice) => choice.label), ["Same · Dec 9", "Same · Dec 9 (2)"]);
+  assert.deepEqual(choices.map((choice) => choice.label), ["Dec 9 · Same", "Dec 9 (2) · Same"]);
 });
 
 test("a run without a readable date still gets a distinct label", () => {
@@ -40,5 +42,5 @@ test("a run without a readable date still gets a distinct label", () => {
     { id: "a", title: "Same", createdAt: "not a date", updatedAt: "" },
     { id: "b", title: "Same", createdAt: "", updatedAt: "" },
   ]);
-  assert.deepEqual(choices.map((choice) => choice.label), ["Same", "Same (2)"]);
+  assert.deepEqual(choices.map((choice) => choice.label), ["Same", "(2) · Same"]);
 });

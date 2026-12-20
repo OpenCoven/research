@@ -44,16 +44,17 @@ export function runChoices(missions: readonly RunChoiceSource[]): RunChoice[] {
   const counts = new Map<string, number>();
   for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
 
+  // What tells two same-named runs apart leads the label, so a long name cut
+  // short at the end of a picker, a button or a menu row still says which run
+  // it is.
   const seen = new Map<string, number>();
   return missions.map((mission, index) => {
     const name = names[index]!;
-    let label = name;
-    if ((counts.get(name) ?? 0) > 1) {
-      const day = startedOn(mission);
-      if (day) label = `${name} · ${day}`;
-    }
-    const repeat = (seen.get(label) ?? 0) + 1;
-    seen.set(label, repeat);
-    return { id: mission.id, label: repeat > 1 ? `${label} (${repeat})` : label };
+    const day = (counts.get(name) ?? 0) > 1 ? startedOn(mission) : null;
+    const key = day ? `${day}\u0000${name}` : name;
+    const repeat = (seen.get(key) ?? 0) + 1;
+    seen.set(key, repeat);
+    const tag = [day, repeat > 1 ? `(${repeat})` : null].filter(Boolean).join(" ");
+    return { id: mission.id, label: tag ? `${tag} · ${name}` : name };
   });
 }

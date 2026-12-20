@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 const listResearchMissions = vi.hoisted(() => vi.fn());
 const createResearchMission = vi.hoisted(() => vi.fn());
+const actOnResearchMission = vi.hoisted(() => vi.fn());
 const polling = vi.hoisted(() => ({
   callback: null as null | (() => void),
 }));
@@ -15,6 +16,7 @@ vi.mock("@opencoven/research-host/lib/research-mission-client", async () => {
     ...actual,
     listResearchMissions,
     createResearchMission,
+    actOnResearchMission,
   };
 });
 vi.mock("@opencoven/research-host/lib/use-pausable-poll", () => ({
@@ -355,6 +357,42 @@ describe("useResearchMissions authoritative mission application", () => {
 
     expect(latest!.missions).toEqual([fresherPollMission]);
     expect(latest!.selected).toEqual(fresherPollMission);
+    await act(async () => renderer.unmount());
+  });
+
+  // cave#7169: Resources adds a link to the run the person names. That must
+  // not move the Desk's selected run (or the X sources panel that follows it).
+  test("act can leave the Desk's selected run where it is", async () => {
+    const first = mission({ id: "mission-1" });
+    const second = mission({ id: "mission-2", title: "Second" });
+    listResearchMissions.mockResolvedValue({ ok: true, missions: [first, second] });
+    const attached = { ...second, sources: [{ id: "s", title: "S", url: "https://e.example/s", sourceType: "web", status: "candidate" }] };
+    actOnResearchMission.mockResolvedValue({ ok: true, mission: attached });
+    let latest: ReturnType<typeof useResearchMissions> | null = null;
+    function Harness() {
+      latest = useResearchMissions("familiar-a");
+      return createElement("div");
+    }
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(createElement(Harness));
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    act(() => latest!.select("mission-1"));
+
+    await act(async () => {
+      await latest!.act("mission-2", { action: "attach-source", source: attached.sources[0] }, { select: false });
+    });
+    expect(latest!.selected?.id).toBe("mission-1");
+    expect(latest!.missions.find((entry) => entry.id === "mission-2")?.sources).toHaveLength(1);
+
+    await act(async () => {
+      await latest!.act("mission-2", { action: "attach-source", source: attached.sources[0] });
+    });
+    expect(latest!.selected?.id).toBe("mission-2");
     await act(async () => renderer.unmount());
   });
 });

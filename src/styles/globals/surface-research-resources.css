@@ -126,10 +126,11 @@
   cursor: pointer;
   transition: background-color 120ms ease;
 }
-.research-res-use-in__run:hover:not(:disabled) {
+.research-res-use-in__run:hover:not([aria-disabled="true"]) {
   background: color-mix(in oklch, var(--research-accent) 12%, transparent);
 }
-.research-res-use-in__run:disabled {
+/* Still focusable (aria-disabled), so a keyboard user hears why it's done. */
+.research-res-use-in__run[aria-disabled="true"] {
   cursor: default;
   color: var(--text-secondary);
 }
@@ -623,6 +624,22 @@
   font-size: var(--text-sm);
   color: var(--text-muted);
 }
+/* Save names the run it will use; a long name is cut short on the line, and
+   the button's accessible name keeps every word (Cave issue 7169). */
+.research-res__save {
+  min-width: 0;
+  max-width: 100%;
+}
+.research-res__save-text {
+  display: flex;
+  min-width: 0;
+}
+.research-res__save-run {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .research-res__save-failures {
   display: flex;
   flex-direction: column;
@@ -911,6 +928,21 @@
 .research-res-card__meta {
   color: var(--text-muted);
   white-space: nowrap;
+}
+/* What a card's "Use in…" just did, said on the card wherever it now sits. */
+.research-res-card__note {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.research-res-card__note[data-tone="alert"] {
+  color: var(--danger-text);
+}
+.research-res-overlay__note {
+  padding: 0 var(--space-4) var(--space-3);
+  text-align: end;
 }
 
 /* Rows variant: one horizontal line per resource. */

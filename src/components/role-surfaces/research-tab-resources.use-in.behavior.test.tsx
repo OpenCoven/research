@@ -6,6 +6,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { LiveRegionProvider } from "@opencoven/research-host-test/components/ui/live-region";
 import { StandardSelect } from "@opencoven/research-host-test/components/ui/select";
 import { ResearchTabResources } from "./research-tab-resources.tsx";
+import { ResearchUseInMenu } from "./research-use-in-menu.tsx";
 
 vi.mock("@opencoven/research-host/components/message-bubble", () => ({
   MarkdownBlock: ({ text }: { text: string }) => <pre>{text}</pre>,
@@ -73,8 +74,8 @@ async function mount({ missions, post, links = [existing], acts = () => ({ ok: t
   globalThis.fetch = async (input, init) => {
     const url = String(input);
     if (url === "/api/research/links" && init?.method === "POST") {
-      const answer = post(JSON.parse(String(init.body)).text);
-      stored = [...stored, ...answer.added];
+      const { stored: after, ...answer } = await post(JSON.parse(String(init.body)).text);
+      stored = after ?? [...stored, ...answer.added];
       return Response.json({ ok: true, invalid: [], failed: [], ...answer });
     }
     if (url === "/api/research/links") return Response.json({ ok: true, links: stored });
@@ -86,8 +87,8 @@ async function mount({ missions, post, links = [existing], acts = () => ({ ok: t
     selected: missions[0] ?? null,
     selectedId: missions[0]?.id ?? null,
     select: (id) => { selections.push(id); },
-    act: async (missionId, body) => {
-      calls.push({ missionId, body });
+    act: async (missionId, body, options) => {
+      calls.push({ missionId, body, options });
       return acts(missionId, body);
     },
     applyMission: () => {},
@@ -123,6 +124,9 @@ async function submit() {
 }
 function status() {
   return textOf(renderer.root.find((node) => node.type === "p" && node.props.className === "research-res__save-status"));
+}
+function intakeValue() {
+  return renderer.root.find((node) => node.type === "textarea" && node.props.id === "research-resource-intake").props.value;
 }
 function submitLabel() {
   const form = renderer.root.find((node) => node.type === "form" && node.props.id === "research-resource-import");
@@ -233,7 +237,7 @@ test("a link that can’t be added is counted, and the rest are still added", as
       duplicates: [],
     }),
     acts: (_id, body) => body.source?.url === "https://a.example/one"
-      ? { ok: false, error: "Run is busy" }
+      ? { ok: false, error: "Research still has an active private session owner. Cancel it before changing mission state." }
       : { ok: true },
   });
   await openAdd();
@@ -242,7 +246,14 @@ test("a link that can’t be added is counted, and the rest are still added", as
   await submit();
 
   expect(calls).toHaveLength(2);
-  expect(status()).toBe("Saved 2 links. Added 1 link to “Vector database survey”; 1 couldn’t be added.");
+  // The one that didn't go in is named, said in plain words, and left in the
+  // box to try again; the one that did go in is cleared.
+  expect(status()).toBe(
+    "Saved 2 links. Added 1 link to “Vector database survey”. Couldn’t add https://a.example/one: "
+    + "“Vector database survey” is still running. Try again when it finishes.",
+  );
+  expect(status()).not.toMatch(/private session owner/);
+  expect(intakeValue()).toBe("https://a.example/one");
 });
 
 test("with no runs there is no Use in choice", async () => {
@@ -296,14 +307,17 @@ test("a run that already uses the link is checked and can’t be chosen again", 
     { id: "source_1", title: "Other source", url: "https://example.com/other", sourceType: "web", status: "accepted" },
   ]);
   const other = mission("mission_b", "Embedded analytics benchmark");
-  await mount({ missions: [survey, other], post: () => ({ added: [], duplicates: [] }) });
-
+  const { calls } = await mount({ missions: [survey, other], post: () => ({ added: [], duplicates: [] }) });
   await act(async () => { useInTriggers()[0].props.onClick(); });
   const [used, free] = runButtons();
-  expect(used.props.disabled).toBe(true);
+  // Still focusable, so a keyboard or screen-reader user hears why it's done.
+  expect(used.props.disabled).toBeFalsy();
+  expect(used.props["aria-disabled"]).toBe(true);
   expect(textOf(used)).toMatch(/Already in this run/);
-  expect(free.props.disabled).toBe(false);
+  expect(free.props["aria-disabled"]).toBeFalsy();
   expect(textOf(free)).not.toMatch(/Already in this run/);
+  await act(async () => { await used.props.onClick(); });
+  expect(calls).toHaveLength(0);
 });
 
 test("with no runs a card offers no Use in… and no dead-end hint", async () => {
@@ -403,3 +417,126 @@ test("Save is the same height as the Use in picker beside it", async () => {
   // beside it sits 6px short.
   expect(save.props.size ?? "md").toBe("md");
 });
+
+// ── Final review fixes (cave#7169).
+
+test("every Use in leaves the Desk's selected run where it is", async () => {
+  const survey = mission("mission_a", "Vector database survey");
+  const { calls } = await mount({
+    missions: [survey],
+    post: () => ({ added: [summary("saved_1", "https://a.example/one", "One")], duplicates: [] }),
+  });
+  await act(async () => { useInTriggers()[0].props.onClick(); });
+  await act(async () => { await runButtons()[0].props.onClick(); });
+  await flush();
+  await openAdd();
+  await act(async () => { useIn().props.onChange("mission_a"); });
+  await paste("https://a.example/one");
+  await submit();
+  expect(calls).toHaveLength(2);
+  expect(calls.map((call) => call.options)).toEqual([{ select: false }, { select: false }]);
+});
+
+test("Save stays busy until every link is added, so a second press can’t add them twice", async () => {
+  const survey = mission("mission_a", "Vector database survey");
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const { calls } = await mount({
+    missions: [survey],
+    post: () => ({ added: [summary("saved_1", "https://a.example/one", "One")], duplicates: [] }),
+    acts: async () => { await gate; return { ok: true }; },
+  });
+  await openAdd();
+  await act(async () => { useIn().props.onChange("mission_a"); });
+  await paste("https://a.example/one");
+  const form = renderer.root.find((node) => node.type === "form" && node.props.id === "research-resource-import");
+  let first;
+  await act(async () => { first = form.props.onSubmit({ preventDefault() {} }); });
+  await flush();
+  const save = renderer.root.find((node) => typeof node.type !== "string" && node.props.type === "submit");
+  expect(save.props.loading).toBe(true);
+  expect(status()).toBe("Adding 1 link to “Vector database survey”…");
+  await act(async () => { await Promise.race([form.props.onSubmit({ preventDefault() {} }), Promise.resolve()]); });
+  await flush();
+  expect(calls).toHaveLength(1);
+  await act(async () => { release(); await first; });
+  await flush();
+  expect(calls).toHaveLength(1);
+  expect(status()).toBe("Saved 1 link. Added 1 link to “Vector database survey”.");
+});
+
+test("a long run name sits in its own span inside Save, so it can be cut short without losing the words", async () => {
+  const long = "Deep Research Prompt: Inferring Unrevealed User Preferences for USER.md across many sessions";
+  await mount({ missions: [mission("mission_a", long)], post: () => ({ added: [], duplicates: [] }) });
+  await openAdd();
+  await act(async () => { useIn().props.onChange("mission_a"); });
+  const save = renderer.root.find((node) => node.type === "button" && node.props.type === "submit");
+  const name = save.find((node) => node.type === "span" && node.props.className === "research-res__save-run");
+  expect(textOf(name)).toBe(long);
+  expect(textOf(save).trim()).toBe(`Save and use in “${long}”`);
+});
+
+test("an already-saved link goes into the run under its saved title even before the list has loaded", async () => {
+  const survey = mission("mission_a", "Vector database survey");
+  const late = summary("saved_late", "https://late.example/page", "Late page");
+  const { calls } = await mount({
+    missions: [survey],
+    links: [],
+    post: () => ({ added: [], duplicates: ["https://late.example/page"], stored: [late] }),
+  });
+  await openAdd();
+  await act(async () => { useIn().props.onChange("mission_a"); });
+  await paste("https://late.example/page");
+  await submit();
+  expect(calls.map((call) => [call.body.source?.url, call.body.source?.title])).toEqual([
+    ["https://late.example/page", "Late page"],
+  ]);
+});
+
+function cardNote() {
+  const notes = renderer.root.findAll((node) => node.type === "p" && node.props.className?.startsWith("research-res-card__note"));
+  return notes.length ? { text: textOf(notes[0]), tone: notes[0].props["data-tone"] } : null;
+}
+
+test("a card says what happened right on the card", async () => {
+  const survey = mission("mission_a", "## Vector database survey");
+  const busy = mission("mission_b", "Embedded analytics benchmark");
+  await mount({
+    missions: [survey, busy],
+    post: () => ({ added: [], duplicates: [] }),
+    acts: (id) => id === "mission_b"
+      ? { ok: false, error: "Research still has an active private session owner. Cancel it before changing mission state." }
+      : { ok: true },
+  });
+  expect(cardNote()).toBeNull();
+  await act(async () => { useInTriggers()[0].props.onClick(); });
+  await act(async () => { await runButtons()[0].props.onClick(); });
+  await flush();
+  expect(cardNote()).toEqual({ text: "Added to “Vector database survey”.", tone: "status" });
+
+  await act(async () => { useInTriggers()[0].props.onClick(); });
+  await act(async () => { await runButtons()[1].props.onClick(); });
+  await flush();
+  expect(cardNote()).toEqual({
+    text: "“Embedded analytics benchmark” is still running. Try again when it finishes.",
+    tone: "alert",
+  });
+
+  const menu = renderer.root.find((node) => node.type === ResearchUseInMenu);
+  await act(async () => { await menu.props.onUse("mission_gone"); });
+  await flush();
+  expect(cardNote()).toEqual({ text: "That run is no longer here. Choose another.", tone: "alert" });
+});
+
+test("the open link lists the runs using it by their clean names", async () => {
+  const survey = mission("mission_a", "## Vector database survey", [
+    { id: "source_1", title: "Other source", url: "https://example.com/other", sourceType: "web", status: "accepted" },
+  ]);
+  await mount({ missions: [survey], post: () => ({ added: [], duplicates: [] }) });
+  const opener = renderer.root.find((node) => node.type === "button" && node.props.className?.startsWith("research-res-card__title"));
+  await act(async () => { opener.props.onClick(); });
+  const chips = renderer.root.find((node) => node.props.className === "research-res-overlay__runs-chips");
+  expect(textOf(chips)).toMatch(/^Vector database survey/);
+  expect(textOf(chips)).not.toMatch(/##/);
+});
+

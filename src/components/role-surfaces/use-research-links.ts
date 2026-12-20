@@ -42,6 +42,9 @@ export type SaveLinksResult = {
   addedLinks: SavedLinkSummary[];
   /** Links in the batch that were already saved, as the server echoed them. */
   duplicateUrls: string[];
+  /** The saved list as it stands after this save, so an already-saved link is
+   *  known by its saved title even if the page's list hadn't loaded yet. */
+  savedLinks: SavedLinkSummary[];
   failed: XArticleIngestFailure[];
   invalid?: string[];
   error?: string;
@@ -294,7 +297,7 @@ export function useResearchLinks() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<SavedLinkSummary[] | null> => {
     try {
       const res = await fetch("/api/research/links", { cache: "no-store" });
       const data: unknown = await res.json();
@@ -302,13 +305,16 @@ export function useResearchLinks() {
         ? data.links.map(parseSavedLinkSummary)
         : null;
       if (res.ok && parsedLinks && parsedLinks.every((link) => link !== null)) {
-        setLinks(parsedLinks);
+        const loaded = parsedLinks.filter((link): link is SavedLinkSummary => link !== null);
+        setLinks(loaded);
         setError(null);
-      } else {
-        setError("Couldn't load saved links.");
+        return loaded;
       }
+      setError("Couldn't load saved links.");
+      return null;
     } catch {
       setError("Couldn't load saved links. Is the desktop reachable?");
+      return null;
     } finally {
       setLoading(false);
     }
@@ -328,6 +334,7 @@ export function useResearchLinks() {
           duplicates: 0,
           addedLinks: [],
           duplicateUrls: [],
+          savedLinks: [],
           failed: [],
           error: "Nothing to save.",
         };
@@ -346,6 +353,7 @@ export function useResearchLinks() {
             duplicates: 0,
             addedLinks: [],
             duplicateUrls: [],
+            savedLinks: [],
             failed: [],
             error: responseError(data, `Couldn't save (HTTP ${res.status}).`),
           };
@@ -373,18 +381,20 @@ export function useResearchLinks() {
             duplicates: 0,
             addedLinks: [],
             duplicateUrls: [],
+            savedLinks: [],
             failed: [],
             error: "Couldn't save a valid response.",
           };
         }
 
-        await load();
+        const savedLinks = await load();
         return {
           ok: true,
           added: added.length,
           duplicates: duplicates.length,
           addedLinks: added.filter((link): link is SavedLinkSummary => link !== null),
           duplicateUrls: duplicates,
+          savedLinks: savedLinks ?? [],
           invalid,
           failed,
         };
@@ -395,6 +405,7 @@ export function useResearchLinks() {
           duplicates: 0,
           addedLinks: [],
           duplicateUrls: [],
+          savedLinks: [],
           failed: [],
           error: "Couldn't save. Is the desktop reachable?",
         };

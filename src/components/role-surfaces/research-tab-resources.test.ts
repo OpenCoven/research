@@ -148,7 +148,13 @@ test("grid/rows view persists under cave:research:res-view with an SSR guard", (
 });
 
 test("detail overlay is a focus-trapped dialog with honest copy/open actions", () => {
-  assert.match(source, /useFocusTrap\(Boolean\(openLink\), dialogRef, \{\s*onEscape: handleOverlayEscape,\s*containTabFocus: true,\s*\}\)/);
+  // The open link's "Use in…" list portals to <body>; the trap counts it in
+  // (cave#7169), so the list is reachable by keyboard and Escape closes it first.
+  assert.match(
+    source,
+    /useFocusTrap\(Boolean\(openLink\), dialogRef, \{\s*onEscape: handleOverlayEscape,\s*containTabFocus: true,\s*portalLayers: overlayPortalLayers,\s*portalRootId: overlayPortalRootId,\s*\}\)/,
+  );
+  assert.match(source, /<FocusTrapPortalLayersContext\.Provider value=\{overlayPortalLayers\}>/);
   assert.match(source, /role="dialog"/);
   assert.match(source, /aria-modal="true"/);
   assert.match(source, /aria-labelledby="research-res-overlay-title"/);
@@ -263,7 +269,7 @@ test("resources expose a labeled multiline batch intake with truthful preview", 
   assert.match(source, /event\.metaKey \|\| event\.ctrlKey/);
   assert.match(source, /event\.currentTarget\.form\?\.requestSubmit\(\)/);
   // The button says what Save will do: save, or save and use in a named run.
-  assert.match(source, /`Save and use in “\$\{useInRun\.label\}”`/);
+  assert.match(source, /Save and use in “<span className="research-res__save-run">\{useInRun\.label\}<\/span>”/);
   assert.match(source, /`Save \$\{linkCount\(intake\.ready\.length\)\}`/);
   assert.match(source, /: "Save links"\}/);
   assert.doesNotMatch(source, /research-res__saverow/);
@@ -272,10 +278,13 @@ test("resources expose a labeled multiline batch intake with truthful preview", 
 test("batch save feedback speaks of links and keeps a duplicate-only draft unless it was used in a run", () => {
   assert.match(
     source,
-    /const submittedDraft = draft;[\s\S]{0,600}setSaving\(true\);\s*const result = await save\(submittedDraft\)/,
+    /savingRef\.current = true;\s*setSaving\(true\);\s*try \{\s*await saveBatch\(\);\s*\} finally \{\s*savingRef\.current = false;\s*setSaving\(false\);/,
   );
+  // Save stays busy through the run attaches, not just the save (cave#7169).
+  assert.match(source, /const submittedDraft = draft;[\s\S]{0,600}const result = await save\(submittedDraft\)/);
   assert.match(source, /const totalSaveFailure = !result\.ok \|\| \(/);
-  assert.match(source, /if \(!totalSaveFailure\) announce\(message, "polite"\);/);
+  assert.match(source, /const alert = totalSaveFailure \|\| failedUrls\.length > 0;/);
+  assert.match(source, /if \(!alert\) announce\(message, "polite"\);/);
   assert.doesNotMatch(source, /announce\(message, totalSaveFailure \? "assertive" : "polite"\)/);
   assert.match(source, /No links found\. Paste full http:\/\/ or https:\/\/ URLs\./);
   assert.match(source, /All \$\{result\.duplicates\}[\s\S]{0,160}already saved/);

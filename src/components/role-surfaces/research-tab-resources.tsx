@@ -22,6 +22,7 @@ import dynamic from "next/dynamic";
 import "../../styles/research-paper-focus-reader.css";
 import {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -57,7 +58,13 @@ import type { ResearchMission } from "@opencoven/research-host/lib/research-miss
 import type { ResourceManifestV1 } from "@opencoven/research-host/lib/research-resource-contracts";
 import { resourceForQueryHit } from "../../lib/research-resource-client.ts";
 import { cleanRunName, runChoices } from "../../lib/research-run-names.ts";
-import { useFocusTrap } from "@opencoven/research-host/lib/use-focus-trap";
+import {
+  FocusTrapPortalLayersContext,
+  PortalLayerDepthContext,
+  PortalLayerRootContext,
+  useFocusTrap,
+  usePortalLayerRootId,
+} from "@opencoven/research-host/lib/use-focus-trap";
 import {
   MAX_X_ARTICLES_PER_INGEST,
   parseXArticleCandidateUrl,
@@ -139,14 +146,34 @@ function linkCount(count: number): string {
 }
 
 /** What a "Use in" step did, in one sentence (cave#7169). */
-function useInSummary(label: string, added: number, there: number, failed: number): string {
-  const run = `“${label}”`;
-  if (added === 0 && failed === 0) return there > 0 ? `Already in ${run}.` : "";
-  const parts = [added > 0 ? `Added ${linkCount(added)} to ${run}` : `Couldn’t add ${linkCount(failed)} to ${run}`];
-  if (there > 0) parts.push(`${there} ${there === 1 ? "was" : "were"} already there`);
-  if (added > 0 && failed > 0) parts.push(`${failed} couldn’t be added`);
-  return `${parts.join("; ")}.`;
+/** Why a run refused a link, in plain words. A running run is the usual
+ *  reason, and the server says it in its own terms. */
+function attachFailureReason(error: string | undefined, label: string): string {
+  if (error && /active private session owner/i.test(error)) {
+    return `“${label}” is still running. Try again when it finishes.`;
+  }
+  return error?.trim() || `Couldn’t add it to “${label}”.`;
 }
+
+function useInSummary(label: string, added: number, there: number, failedUrls: readonly string[], reason: string): string {
+  const run = `“${label}”`;
+  const sentences: string[] = [];
+  if (added > 0) {
+    sentences.push(there > 0
+      ? `Added ${linkCount(added)} to ${run}; ${there} ${there === 1 ? "was" : "were"} already there.`
+      : `Added ${linkCount(added)} to ${run}.`);
+  } else if (there > 0) {
+    sentences.push(`Already in ${run}.`);
+  }
+  // The links that didn't go in are named and stay in the box to try again.
+  if (failedUrls.length === 1) sentences.push(`Couldn’t add ${failedUrls[0]}: ${reason}`);
+  else if (failedUrls.length > 1) {
+    sentences.push(`Couldn’t add ${failedUrls.length} links: ${reason} They’re still in the box.`);
+  }
+  return sentences.join(" ");
+}
+
+type CardNote = { linkId: string; text: string; tone: "status" | "alert" };
 
 type AttachableLink = Pick<SavedLinkSummary, "url" | "title"> & {
   id?: string;
@@ -174,6 +201,13 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
   // unselected. It never reads or moves the Desk's selected run.
   const [useInId, setUseInId] = useState("");
   const [saving, setSaving] = useState(false);
+  // Held from the first press until every link is in its run, so a second
+  // press (or ⌘↵) can't start a second batch on the same draft.
+  const savingRef = useRef(false);
+  // A card's "Use in…" result, shown on that card wherever it lands, and the
+  // card whose button should take focus back once the list re-renders.
+  const [cardNote, setCardNote] = useState<CardNote | null>(null);
+  const [focusLinkId, setFocusLinkId] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
   const [saveFailures, setSaveFailures] = useState<XArticleIngestFailure[]>([]);
   const [saveFeedbackTone, setSaveFeedbackTone] = useState<SaveFeedbackTone>("status");
@@ -362,7 +396,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
           action: "attach-saved-link",
           savedLinkId: link.id,
           familiarId: run.familiarId,
-        })
+        }, { select: false })
       : act(run.id, {
           action: "attach-source",
           source: {
@@ -372,18 +406,39 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
             sourceType: "web",
             status: "candidate",
           },
-        });
+        }, { select: false });
   }, [act]);
 
-  // A card's "Use in…": add this link to the run the person just named.
-  const useLinkIn = useCallback(async (link: SavedLinkSummary, runId: string) => {
+  // A card's "Use in…": add this link to the run the person just named. The
+  // result shows on the card itself; a used link moves to "Used in runs", so
+  // focus follows it there (a card, not the open-link view, asks for that).
+  const useLinkIn = useCallback(async (link: SavedLinkSummary, runId: string, fromCard = false) => {
     const run = research.missions.find((mission) => mission.id === runId);
-    if (!run) return;
+    const note = (text: string, tone: CardNote["tone"]) => {
+      setCardNote({ linkId: link.id, text, tone });
+      announce(text, tone === "alert" ? "assertive" : "polite");
+      if (fromCard) setFocusLinkId(link.id);
+    };
+    if (!run) {
+      note("That run is no longer here. Choose another.", "alert");
+      return;
+    }
     const label = runs.find((choice) => choice.id === runId)?.label ?? cleanRunName(run.title);
     const result = await attachLink(run, link);
-    if (result.ok) announce(`Added to “${label}”.`);
-    else announce(result.error ?? `Couldn’t add the link to “${label}”.`, "assertive");
+    if (result.ok) note(`Added to “${label}”.`, "status");
+    else note(attachFailureReason(result.error, label), "alert");
   }, [research.missions, runs, attachLink, announce]);
+
+  useEffect(() => {
+    if (!focusLinkId || typeof document === "undefined" || typeof requestAnimationFrame !== "function") return;
+    const frame = requestAnimationFrame(() => {
+      const trigger = Array.from(document.querySelectorAll<HTMLElement>("[data-use-in-for]"))
+        .find((element) => element.dataset.useInFor === focusLinkId);
+      trigger?.focus();
+      setFocusLinkId(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusLinkId, research.missions]);
 
   const usedInFor = (link: Pick<SavedLinkSummary, "url">): ReadonlySet<string> =>
     new Set(citingMissions(link).map((mission) => mission.id));
@@ -392,7 +447,18 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
   // exactly what the authoritative server accepted or skipped.
   const onSave = async (event: FormEvent) => {
     event.preventDefault();
-    if (saving || !canSave) return;
+    if (savingRef.current || saving || !canSave) return;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      await saveBatch();
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
+
+  const saveBatch = async () => {
     const submittedDraft = draft;
     const submittedActualXArticleIds = new Set(
       intake.ready.flatMap((url) => {
@@ -402,9 +468,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
     );
     setSaveFailures([]);
     setSaveFeedbackTone("status");
-    setSaving(true);
     const result = await save(submittedDraft);
-    setSaving(false);
     setSaveFailures(result.failed);
     const failedArticleIds = new Set(
       result.failed.flatMap((failure) => {
@@ -417,7 +481,6 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
       && submittedActualXArticleIds.size > 0
       && [...submittedActualXArticleIds].every((sourcePostId) => failedArticleIds.has(sourcePostId))
     );
-    setSaveFeedbackTone(totalSaveFailure ? "alert" : "status");
 
     let message: string;
     if (!result.ok) {
@@ -447,11 +510,14 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
     // found already saved is added to that run, one at a time, skipping any
     // the run already has. The Desk's selected run is never consulted.
     let usedAny = false;
+    const failedUrls: string[] = [];
     const run = useInRun
       ? research.missions.find((mission) => mission.id === useInRun.id) ?? null
       : null;
     if (result.ok && run && useInRun) {
-      const saved = new Map(links.map((link) => [savedLinkDedupeKey(link.url), link] as const));
+      // The list as it stands after this save, so a link saved before the
+      // page finished loading still goes in under its saved title.
+      const saved = new Map([...links, ...result.savedLinks].map((link) => [savedLinkDedupeKey(link.url), link] as const));
       const targets = new Map<string, AttachableLink>();
       for (const link of result.addedLinks) targets.set(savedLinkDedupeKey(link.url), link);
       for (const url of result.duplicateUrls) {
@@ -459,9 +525,11 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
         if (!targets.has(key)) targets.set(key, saved.get(key) ?? { url, title: url });
       }
       const inRun = new Set(run.sources.flatMap((source) => source.url ? [savedLinkDedupeKey(source.url)] : []));
+      const toAdd = [...targets.keys()].filter((key) => !inRun.has(key)).length;
+      if (toAdd > 0) setSaveStatus(`Adding ${linkCount(toAdd)} to “${useInRun.label}”…`);
       let added = 0;
       let there = 0;
-      let failed = 0;
+      let reason = "";
       for (const [key, link] of targets) {
         if (inRun.has(key)) {
           there += 1;
@@ -469,22 +537,28 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
         }
         const outcome = await attachLink(run, link);
         if (outcome.ok) added += 1;
-        else failed += 1;
+        else {
+          failedUrls.push(link.url);
+          reason ||= attachFailureReason(outcome.error, useInRun.label);
+        }
       }
       usedAny = added > 0 || there > 0;
-      const note = useInSummary(useInRun.label, added, there, failed);
+      const note = useInSummary(useInRun.label, added, there, failedUrls, reason);
       if (note) message = `${message} ${note}`;
     }
+    const alert = totalSaveFailure || failedUrls.length > 0;
+    setSaveFeedbackTone(alert ? "alert" : "status");
 
     if (result.ok && (result.added > 0 || usedAny)) {
       const remaining = [...new Set([
         ...result.failed.map((failure) => failure.url),
+        ...failedUrls,
         ...(result.invalid ?? []),
         ...batchRows.filter((row) => row.state === "Invalid").map((row) => row.url),
       ])];
       setDraft((current) => current === submittedDraft ? remaining.join("\n") : current);
     }
-    if (!totalSaveFailure) announce(message, "polite");
+    if (!alert) announce(message, "polite");
     setSaveStatus(message);
   };
 
@@ -511,9 +585,32 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
     }
     closeOverlay();
   }, [closeOverlay, readerExpanded]);
+  // The open link's "Use in…" list portals to <body>; count it inside this
+  // dialog's focus boundary and Escape order, as Studio's modals do.
+  const overlayPortals = useRef(new Map<HTMLElement, number>());
+  const overlayLayerDepth = useContext(PortalLayerDepthContext);
+  const overlayPortalRootId = usePortalLayerRootId();
+  const overlayPortalLayers = useMemo(() => ({
+    register: (element: HTMLElement) => {
+      overlayPortals.current.set(element, (overlayPortals.current.get(element) ?? 0) + 1);
+      return () => {
+        const count = (overlayPortals.current.get(element) ?? 1) - 1;
+        if (count === 0) overlayPortals.current.delete(element);
+        else overlayPortals.current.set(element, count);
+      };
+    },
+    contains: (node: Node | null) => {
+      if (!node) return false;
+      for (const element of overlayPortals.current.keys()) if (element.contains(node)) return true;
+      return false;
+    },
+    elements: () => Array.from(overlayPortals.current.keys()),
+  }), []);
   useFocusTrap(Boolean(openLink), dialogRef, {
     onEscape: handleOverlayEscape,
     containTabFocus: true,
+    portalLayers: overlayPortalLayers,
+    portalRootId: overlayPortalRootId,
   });
 
   useEffect(() => {
@@ -822,11 +919,16 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
             <Button
               type="submit"
               variant="primary"
+              className="research-res__save"
               loading={saving}
               disabled={saving || !canSave}
             >
               {useInRun
-                ? `Save and use in “${useInRun.label}”`
+                ? (
+                  <span className="research-res__save-text">
+                    Save and use in “<span className="research-res__save-run">{useInRun.label}</span>”
+                  </span>
+                )
                 : intake.ready.length > 0
                   ? `Save ${linkCount(intake.ready.length)}`
                   : "Save links"}
@@ -1212,10 +1314,14 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
                         <ResearchUseInMenu
                           runs={runs}
                           usedIn={usedInFor(link)}
-                          onUse={(runId) => useLinkIn(link, runId)}
+                          onUse={(runId) => useLinkIn(link, runId, true)}
+                          focusId={link.id}
                         />
                       </div>
                     </div>
+                    {cardNote?.linkId === link.id ? (
+                      <p className="research-res-card__note" data-tone={cardNote.tone}>{cardNote.text}</p>
+                    ) : null}
                   </article>
                 );
               })}
@@ -1256,6 +1362,9 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
             tabIndex={-1}
             onClick={(event) => event.stopPropagation()}
           >
+            <FocusTrapPortalLayersContext.Provider value={overlayPortalLayers}>
+            <PortalLayerRootContext.Provider value={overlayPortalRootId}>
+            <PortalLayerDepthContext.Provider value={overlayLayerDepth + 1}>
             {openLink.githubRepo ? (
               <ResearchGithubRepoViewer
                 summary={openLink.githubRepo}
@@ -1501,7 +1610,8 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
                           onNavigate("desk", { missionId: mission.id });
                         }}
                       >
-                        {mission.title} <span aria-hidden>→</span>
+                        {runs.find((choice) => choice.id === mission.id)?.label ?? cleanRunName(mission.title)}{" "}
+                        <span aria-hidden>→</span>
                       </button>
                     ))}
                   </div>
@@ -1567,6 +1677,14 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
             </footer>
               </>
             )}
+            {cardNote?.linkId === openLink.id ? (
+              <p className="research-res-card__note research-res-overlay__note" data-tone={cardNote.tone}>
+                {cardNote.text}
+              </p>
+            ) : null}
+            </PortalLayerDepthContext.Provider>
+            </PortalLayerRootContext.Provider>
+            </FocusTrapPortalLayersContext.Provider>
           </div>
         </div>
       ) : null}
