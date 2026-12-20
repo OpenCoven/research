@@ -12,15 +12,17 @@ import "../../styles/globals/surface-research-resources.css";
  * detail overlay render real fields plus derived facts (domain, cited-by
  * runs). None of the design's invented popularity metrics are shown.
  *
- * "Add to run" attaches the link to the currently selected mission as a
- * candidate source through the exact mechanism the evidence ledger uses
- * (`attach-source` action) so triage semantics stay identical.
+ * "Use in" adds a link to a run the person names at that moment, from the Add
+ * panel or a card's "Use in…" menu (cave#7169), as a candidate source through
+ * the exact mechanism the evidence ledger uses (`attach-source` action) so
+ * triage semantics stay identical. Nothing here reads the Desk's selection.
  */
 
 import dynamic from "next/dynamic";
 import "../../styles/research-paper-focus-reader.css";
 import {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -55,7 +57,14 @@ import {
 import type { ResearchMission } from "@opencoven/research-host/lib/research-missions";
 import type { ResourceManifestV1 } from "@opencoven/research-host/lib/research-resource-contracts";
 import { resourceForQueryHit } from "../../lib/research-resource-client.ts";
-import { useFocusTrap } from "@opencoven/research-host/lib/use-focus-trap";
+import { cleanRunName, runChoices } from "../../lib/research-run-names.ts";
+import {
+  FocusTrapPortalLayersContext,
+  PortalLayerDepthContext,
+  PortalLayerRootContext,
+  useFocusTrap,
+  usePortalLayerRootId,
+} from "@opencoven/research-host/lib/use-focus-trap";
 import {
   MAX_X_ARTICLES_PER_INGEST,
   parseXArticleCandidateUrl,
@@ -63,6 +72,7 @@ import {
 } from "@opencoven/research-host/lib/x-articles";
 import type { ResearchTabProps } from "./researcher-surface.tsx";
 import { ResearchGithubRepoViewer } from "./research-github-repo-viewer.tsx";
+import { ResearchUseInMenu } from "./research-use-in-menu.tsx";
 import { ResearchXSources } from "./research-x-sources.tsx";
 import { useResearchLinks } from "./use-research-links.ts";
 import { useResearchResources } from "./use-research-resources.ts";
@@ -125,6 +135,54 @@ function localResourceCount(count: number): string {
   return `${count} local ${count === 1 ? "resource" : "resources"}`;
 }
 
+/** What each usage group means, in the page's words (cave#7169). */
+const USAGE_GROUP_COPY: Record<string, { label: string; description: string }> = {
+  cited: { label: "Used in runs", description: "A source in at least one run" },
+  uncited: { label: "Not used yet", description: "Saved, not a source in any run yet" },
+};
+
+function linkCount(count: number): string {
+  return `${count} ${count === 1 ? "link" : "links"}`;
+}
+
+/** What a "Use in" step did, in one sentence (cave#7169). */
+/** Why a run refused a link, in plain words. A running run is the usual
+ *  reason, and the server says it in its own terms. */
+function attachFailureReason(error: string | undefined, label: string): string {
+  if (error && /active private session owner/i.test(error)) {
+    return `“${label}” is still running. Try again when it finishes.`;
+  }
+  return error?.trim() || `Couldn’t add it to “${label}”.`;
+}
+
+function useInSummary(label: string, added: number, there: number, failedUrls: readonly string[], reason: string): string {
+  const run = `“${label}”`;
+  const sentences: string[] = [];
+  if (added > 0) {
+    sentences.push(there > 0
+      ? `Added ${linkCount(added)} to ${run}; ${there} ${there === 1 ? "was" : "were"} already there.`
+      : `Added ${linkCount(added)} to ${run}.`);
+  } else if (there > 0) {
+    sentences.push(`Already in ${run}.`);
+  }
+  // The links that didn't go in are named and stay in the box to try again.
+  if (failedUrls.length === 1) sentences.push(`Couldn’t add ${failedUrls[0]}: ${reason}`);
+  else if (failedUrls.length > 1) {
+    sentences.push(`Couldn’t add ${failedUrls.length} links: ${reason} They’re still in the box.`);
+  }
+  return sentences.join(" ");
+}
+
+type CardNote = { linkId: string; text: string; tone: "status" | "alert" };
+
+type AttachableLink = Pick<SavedLinkSummary, "url" | "title"> & {
+  id?: string;
+  xArticle?: SavedLinkSummary["xArticle"];
+};
+
+// Distinct ids for sources attached in the same millisecond by one batch.
+let attachSequence = 0;
+
 export function ResearchTabResources({ research, context, onNavigate }: ResearchTabProps) {
   const { links, loading, error, load, save, loadDetail, remove } = useResearchLinks();
   const local = useResearchResources();
@@ -139,7 +197,17 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
     if (importOpen) importField.current?.focus();
   }, [importOpen]);
   const [draft, setDraft] = useState("");
+  // cave#7169: the run a batch is used in is chosen here, per save, and starts
+  // unselected. It never reads or moves the Desk's selected run.
+  const [useInId, setUseInId] = useState("");
   const [saving, setSaving] = useState(false);
+  // Held from the first press until every link is in its run, so a second
+  // press (or ⌘↵) can't start a second batch on the same draft.
+  const savingRef = useRef(false);
+  // A card's "Use in…" result, shown on that card wherever it lands, and the
+  // card whose button should take focus back once the list re-renders.
+  const [cardNote, setCardNote] = useState<CardNote | null>(null);
+  const [focusLinkId, setFocusLinkId] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
   const [saveFailures, setSaveFailures] = useState<XArticleIngestFailure[]>([]);
   const [saveFeedbackTone, setSaveFeedbackTone] = useState<SaveFeedbackTone>("status");
@@ -158,7 +226,6 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
   const [githubError, setGithubError] = useState<string | null>(null);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [attachBusy, setAttachBusy] = useState(false);
   const [resourceMutationBusy, setResourceMutationBusy] = useState<string | null>(null);
   const [expandedResourceId, setExpandedResourceId] = useState<string | null>(null);
   const [confirmingResourceId, setConfirmingResourceId] = useState<string | null>(null);
@@ -173,9 +240,11 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
   const articleReaderRef = useRef<HTMLElement | null>(null);
   const pendingArticleFocusRef = useRef(false);
   const readerFocusControlRef = useRef<HTMLButtonElement>(null);
-  const selectedMission = research.selected;
   const act = research.act;
   const intake = useMemo(() => summarizeLinkIntake(draft, links), [draft, links]);
+  const runs = useMemo(() => runChoices(research.missions), [research.missions]);
+  const useInRun = runs.find((run) => run.id === useInId) ?? null;
+
   const resourceByLegacyId = useMemo(() => new Map(
     local.resources.flatMap((resource) => resource.legacySavedLink
       ? [[resource.legacySavedLink.id, resource] as const]
@@ -190,6 +259,12 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
     return [...candidates.values()];
   }, [intake.duplicates, intake.ready]);
   const xArticleOverLimit = xArticleCandidates.length > MAX_X_ARTICLES_PER_INGEST;
+  // A batch of already-saved links has nothing new to save, but it can still
+  // be used in a run, so naming a run makes it submittable (cave#7169).
+  const canSave = !xArticleOverLimit && (
+    intake.canSubmit
+    || (useInRun !== null && intake.duplicates.length > 0 && !intake.overLimit)
+  );
 
   const selectView = useCallback((next: ResourceView) => {
     setView(next);
@@ -276,8 +351,8 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
   }, [links, trimmedQuery, activeFilter]);
 
   const groups = useMemo(
-    () => groupSavedLinksByUsage(visibleLinks, citedByIndex, selectedMission?.id),
-    [visibleLinks, citedByIndex, selectedMission?.id],
+    () => groupSavedLinksByUsage(visibleLinks, citedByIndex),
+    [visibleLinks, citedByIndex],
   );
   const batchRows = useMemo(() => {
     const seen = new Set<string>();
@@ -302,70 +377,88 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
           : xArticleOverLimit
             ? `X Articles ${xArticleCandidates.length} of ${MAX_X_ARTICLES_PER_INGEST} · maximum reached.`
           : intake.ready.length === 0
-          ? `All ${intake.duplicates.length} ${
-              intake.duplicates.length === 1 ? "resource is" : "resources are"
-            } already saved.`
-          : `${intake.ready.length} ${
-              intake.ready.length === 1 ? "resource" : "resources"
-            } ready${
+          ? intake.duplicates.length === 1
+            ? "That link is already saved."
+            : `All ${intake.duplicates.length} links are already saved.`
+          : `${linkCount(intake.ready.length)} ready${
               intake.duplicates.length > 0
                 ? ` · ${intake.duplicates.length} already saved`
                 : ""
             }.`;
 
-  // ── Add to run: same mechanism as the evidence ledger's manual attach —
-  // an `attach-source` action landing the link as a candidate source on the
-  // currently selected mission.
-  const attachedToSelected = useCallback((link: SavedLinkSummary) => {
-    if (!selectedMission) return false;
-    const key = savedLinkDedupeKey(link.url);
-    return selectedMission.sources.some(
-      (source) => source.url && savedLinkDedupeKey(source.url) === key,
-    );
-  }, [selectedMission]);
+  // One attach path for every "Use in" (cave#7169): an X Article attaches by
+  // its saved id so the run reads the ingested article; anything else lands
+  // as a candidate source, exactly as the evidence ledger's manual attach.
+  const attachLink = useCallback((run: ResearchMission, link: AttachableLink) => {
+    attachSequence += 1;
+    return link.xArticle && link.id
+      ? act(run.id, {
+          action: "attach-saved-link",
+          savedLinkId: link.id,
+          familiarId: run.familiarId,
+        }, { select: false })
+      : act(run.id, {
+          action: "attach-source",
+          source: {
+            id: `save-${Date.now().toString(36)}-${attachSequence.toString(36)}`,
+            title: link.title,
+            url: link.url,
+            sourceType: "web",
+            status: "candidate",
+          },
+        }, { select: false });
+  }, [act]);
 
-  const attachToRun = useCallback(async (link: SavedLinkSummary) => {
-    if (!selectedMission) return;
-    setAttachBusy(true);
-    try {
-      const result = link.xArticle
-        ? await act(selectedMission.id, {
-            action: "attach-saved-link",
-            savedLinkId: link.id,
-            familiarId: selectedMission.familiarId,
-          })
-        : await act(selectedMission.id, {
-            action: "attach-source",
-            source: {
-              id: `save-${Date.now().toString(36)}`,
-              title: link.title,
-              url: link.url,
-              sourceType: "web",
-              status: "candidate",
-            },
-          });
-      if (result.ok) {
-        announce(`Added to “${selectedMission.title}” as a candidate source.`);
-      } else {
-        announce(result.error ?? "Couldn’t add the source to the run.", "assertive");
-      }
-    } finally {
-      setAttachBusy(false);
+  // A card's "Use in…": add this link to the run the person just named. The
+  // result shows on the card itself; a used link moves to "Used in runs", so
+  // focus follows it there (a card, not the open-link view, asks for that).
+  const useLinkIn = useCallback(async (link: SavedLinkSummary, runId: string, fromCard = false) => {
+    const run = research.missions.find((mission) => mission.id === runId);
+    const note = (text: string, tone: CardNote["tone"]) => {
+      setCardNote({ linkId: link.id, text, tone });
+      announce(text, tone === "alert" ? "assertive" : "polite");
+      if (fromCard) setFocusLinkId(link.id);
+    };
+    if (!run) {
+      note("That run is no longer here. Choose another.", "alert");
+      return;
     }
-  }, [selectedMission, act, announce]);
+    const label = runs.find((choice) => choice.id === runId)?.label ?? cleanRunName(run.title);
+    const result = await attachLink(run, link);
+    if (result.ok) note(`Added to “${label}”.`, "status");
+    else note(attachFailureReason(result.error, label), "alert");
+  }, [research.missions, runs, attachLink, announce]);
 
-  const addHint = (link: SavedLinkSummary): string =>
-    !selectedMission
-      ? "Select a run on the Desk first"
-      : attachedToSelected(link)
-        ? "Already a source on the selected run"
-        : `Add to “${selectedMission.title}” as a candidate source`;
+  useEffect(() => {
+    if (!focusLinkId || typeof document === "undefined" || typeof requestAnimationFrame !== "function") return;
+    const frame = requestAnimationFrame(() => {
+      const trigger = Array.from(document.querySelectorAll<HTMLElement>("[data-use-in-for]"))
+        .find((element) => element.dataset.useInFor === focusLinkId);
+      trigger?.focus();
+      setFocusLinkId(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusLinkId, research.missions]);
+
+  const usedInFor = (link: Pick<SavedLinkSummary, "url">): ReadonlySet<string> =>
+    new Set(citingMissions(link).map((mission) => mission.id));
 
   // ── Batch intake: the client preview is advisory; this result line reports
   // exactly what the authoritative server accepted or skipped.
   const onSave = async (event: FormEvent) => {
     event.preventDefault();
-    if (saving || !intake.canSubmit || xArticleOverLimit) return;
+    if (savingRef.current || saving || !canSave) return;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      await saveBatch();
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
+
+  const saveBatch = async () => {
     const submittedDraft = draft;
     const submittedActualXArticleIds = new Set(
       intake.ready.flatMap((url) => {
@@ -375,9 +468,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
     );
     setSaveFailures([]);
     setSaveFeedbackTone("status");
-    setSaving(true);
     const result = await save(submittedDraft);
-    setSaving(false);
     setSaveFailures(result.failed);
     const failedArticleIds = new Set(
       result.failed.flatMap((failure) => {
@@ -390,7 +481,6 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
       && submittedActualXArticleIds.size > 0
       && [...submittedActualXArticleIds].every((sourcePostId) => failedArticleIds.has(sourcePostId))
     );
-    setSaveFeedbackTone(totalSaveFailure ? "alert" : "status");
 
     let message: string;
     if (!result.ok) {
@@ -400,36 +490,75 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
         result.failed.length === 1 ? "X Article" : "X Articles"
       }.`;
     } else if (result.added === 0 && result.duplicates > 0) {
-      message = `All ${result.duplicates} ${
-        result.duplicates === 1 ? "resource was" : "resources were"
-      } already saved.`;
+      message = result.duplicates === 1
+        ? "That link was already saved."
+        : `All ${result.duplicates} links were already saved.`;
     } else if (result.added === 0) {
       message = "No links found. Paste full http:// or https:// URLs.";
     } else {
-      message = `Saved ${result.added} ${
-        result.added === 1 ? "resource" : "resources"
-      }${
-        result.duplicates > 0
-          ? ` · skipped ${result.duplicates} ${
-              result.duplicates === 1 ? "duplicate" : "duplicates"
-            }`
-          : ""
+      message = `Saved ${linkCount(result.added)}${
+        result.duplicates > 0 ? ` · ${result.duplicates} already saved` : ""
       }${result.failed.length > 0
         ? ` · ${result.failed.length} ${
-          result.failed.length === 1 ? "X Article couldn't" : "X Articles couldn't"
+          result.failed.length === 1 ? "X Article couldn’t" : "X Articles couldn’t"
         } be saved`
         : ""
       }.`;
-      if (result.added > 0) {
-        const remaining = [...new Set([
-          ...result.failed.map((failure) => failure.url),
-          ...(result.invalid ?? []),
-          ...batchRows.filter((row) => row.state === "Invalid").map((row) => row.url),
-        ])];
-        setDraft((current) => current === submittedDraft ? remaining.join("\n") : current);
-      }
     }
-    if (!totalSaveFailure) announce(message, "polite");
+
+    // cave#7169: with a run named in "Use in", every link this batch saved or
+    // found already saved is added to that run, one at a time, skipping any
+    // the run already has. The Desk's selected run is never consulted.
+    let usedAny = false;
+    const failedUrls: string[] = [];
+    const run = useInRun
+      ? research.missions.find((mission) => mission.id === useInRun.id) ?? null
+      : null;
+    if (result.ok && run && useInRun) {
+      // The list as it stands after this save, so a link saved before the
+      // page finished loading still goes in under its saved title.
+      const saved = new Map([...links, ...result.savedLinks].map((link) => [savedLinkDedupeKey(link.url), link] as const));
+      const targets = new Map<string, AttachableLink>();
+      for (const link of result.addedLinks) targets.set(savedLinkDedupeKey(link.url), link);
+      for (const url of result.duplicateUrls) {
+        const key = savedLinkDedupeKey(url);
+        if (!targets.has(key)) targets.set(key, saved.get(key) ?? { url, title: url });
+      }
+      const inRun = new Set(run.sources.flatMap((source) => source.url ? [savedLinkDedupeKey(source.url)] : []));
+      const toAdd = [...targets.keys()].filter((key) => !inRun.has(key)).length;
+      if (toAdd > 0) setSaveStatus(`Adding ${linkCount(toAdd)} to “${useInRun.label}”…`);
+      let added = 0;
+      let there = 0;
+      let reason = "";
+      for (const [key, link] of targets) {
+        if (inRun.has(key)) {
+          there += 1;
+          continue;
+        }
+        const outcome = await attachLink(run, link);
+        if (outcome.ok) added += 1;
+        else {
+          failedUrls.push(link.url);
+          reason ||= attachFailureReason(outcome.error, useInRun.label);
+        }
+      }
+      usedAny = added > 0 || there > 0;
+      const note = useInSummary(useInRun.label, added, there, failedUrls, reason);
+      if (note) message = `${message} ${note}`;
+    }
+    const alert = totalSaveFailure || failedUrls.length > 0;
+    setSaveFeedbackTone(alert ? "alert" : "status");
+
+    if (result.ok && (result.added > 0 || usedAny)) {
+      const remaining = [...new Set([
+        ...result.failed.map((failure) => failure.url),
+        ...failedUrls,
+        ...(result.invalid ?? []),
+        ...batchRows.filter((row) => row.state === "Invalid").map((row) => row.url),
+      ])];
+      setDraft((current) => current === submittedDraft ? remaining.join("\n") : current);
+    }
+    if (!alert) announce(message, "polite");
     setSaveStatus(message);
   };
 
@@ -437,7 +566,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
     const submitsBatch = event.key === "Enter" && (event.metaKey || event.ctrlKey);
     if (!submitsBatch) return;
     event.preventDefault();
-    if (intake.canSubmit && !saving) event.currentTarget.form?.requestSubmit();
+    if (canSave && !saving) event.currentTarget.form?.requestSubmit();
   };
 
   // ── Detail overlay: focus-trapped dialog over the open link.
@@ -456,9 +585,32 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
     }
     closeOverlay();
   }, [closeOverlay, readerExpanded]);
+  // The open link's "Use in…" list portals to <body>; count it inside this
+  // dialog's focus boundary and Escape order, as Studio's modals do.
+  const overlayPortals = useRef(new Map<HTMLElement, number>());
+  const overlayLayerDepth = useContext(PortalLayerDepthContext);
+  const overlayPortalRootId = usePortalLayerRootId();
+  const overlayPortalLayers = useMemo(() => ({
+    register: (element: HTMLElement) => {
+      overlayPortals.current.set(element, (overlayPortals.current.get(element) ?? 0) + 1);
+      return () => {
+        const count = (overlayPortals.current.get(element) ?? 1) - 1;
+        if (count === 0) overlayPortals.current.delete(element);
+        else overlayPortals.current.set(element, count);
+      };
+    },
+    contains: (node: Node | null) => {
+      if (!node) return false;
+      for (const element of overlayPortals.current.keys()) if (element.contains(node)) return true;
+      return false;
+    },
+    elements: () => Array.from(overlayPortals.current.keys()),
+  }), []);
   useFocusTrap(Boolean(openLink), dialogRef, {
     onEscape: handleOverlayEscape,
     containTabFocus: true,
+    portalLayers: overlayPortalLayers,
+    portalRootId: overlayPortalRootId,
   });
 
   useEffect(() => {
@@ -651,24 +803,14 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
       </Button>
     )
   ) : null;
-  const addToRunControl = openLink ? (
-    attachedToSelected(openLink) ? (
-      <span className="research-res-card__state">
-        <Icon name="ph:check" width={11} height={11} aria-hidden />
-        In this run
-      </span>
-    ) : selectedMission ? (
-      <Button
-        size="sm"
-        variant="primary"
-        leadingIcon="ph:plus"
-        disabled={attachBusy}
-        title={addHint(openLink)}
-        onClick={() => void attachToRun(openLink)}
-      >
-        Add to run
-      </Button>
-    ) : null
+  const useInControl = openLink ? (
+    <ResearchUseInMenu
+      runs={runs}
+      usedIn={usedInFor(openLink)}
+      onUse={(runId) => useLinkIn(openLink, runId)}
+      size="sm"
+      variant="primary"
+    />
   ) : null;
 
   return (
@@ -676,41 +818,16 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
       <header className="research-res__head">
         <h2>Resources</h2>
         <span className="research-res__count">
-          {links.length} saved · from pastes, /save, and run citations
+          {loading ? "Loading…" : `${links.length} saved`}
         </span>
         <Button size="sm" variant={links.length ? "secondary" : "primary"} aria-controls="research-resource-import"
           aria-expanded={importOpen} onClick={() => setImportOpen(!importOpen)}>
-          {importOpen ? "Close import" : "Add resources"}
+          {importOpen ? "Close" : "Add links"}
         </Button>
       </header>
-
-      {/* cave#6921: "Add to run" and the "In this run" shelf act on the Desk's
-          selected run. Name it here, before any Add, with the labelled picker
-          pattern Studio uses for "Draft from"; changing it moves the Desk
-          selection itself, so every surface keeps one target. The primitive's
-          aria-label names the control, so the run is its description. */}
-      {research.missions.length > 0 ? (
-        <div className="research-res__target">
-          <label className="research-res__target-label" htmlFor="research-resource-target">
-            Adding to
-          </label>
-          <StandardSelect<string>
-            id="research-resource-target"
-            label="Adding to"
-            className="research-res__target-select focus-ring"
-            showCaret={false}
-            value={selectedMission?.id ?? ""}
-            aria-describedby="research-resource-target-value"
-            onChange={research.select}
-            options={research.missions.map((mission) => ({ value: mission.id, label: mission.title }))}
-            renderValue={(selected) => (
-              <span id="research-resource-target-value" className="research-res__target-value">
-                {selected?.label ?? "Select a run"}
-              </span>
-            )}
-          />
-        </div>
-      ) : null}
+      <p className="research-res__lede">
+        Links you’ve saved. Use any of them as a source in a research run.
+      </p>
 
       {/* cave-lsj8u: src/app/api/x/ never landed, so this section's every
           fetch (/api/x/sources, /posts/search, /posts/lookup) 404s and it
@@ -721,7 +838,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
       {context.activeFamiliar?.xResearchEnabled ? (
         <ResearchXSources
           familiar={context.activeFamiliar}
-          selectedMissionId={selectedMission?.id ?? null}
+          selectedMissionId={research.selected?.id ?? null}
           onMissionAttached={research.applyMission}
         />
       ) : null}
@@ -729,7 +846,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
       {importOpen && <form id="research-resource-import" className="research-res__intake" onSubmit={onSave}>
         <div className="research-res__intake-head">
           <div>
-            <label htmlFor="research-resource-intake">Add resources</label>
+            <label htmlFor="research-resource-intake">Add links</label>
             <p id="research-resource-intake-help">
               Paste up to {MAX_LINKS_PER_SAVE} links, separated by commas or line breaks.
             </p>
@@ -780,15 +897,43 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
               </span>
             ) : null}
           </div>
-          <Button
-            type="submit"
-            size="sm"
-            variant="primary"
-            loading={saving}
-            disabled={saving || !intake.canSubmit || xArticleOverLimit}
-          >
-            Save resources
-          </Button>
+          <div className="research-res__intake-actions">
+            {runs.length > 0 ? (
+              <div className="research-res__use-in">
+                <label className="research-res__use-in-label" htmlFor="research-resource-use-in">
+                  Use in
+                </label>
+                <StandardSelect<string>
+                  id="research-resource-use-in"
+                  label="Use in"
+                  className="research-res__use-in-select focus-ring"
+                  value={useInId}
+                  onChange={setUseInId}
+                  options={[
+                    { value: "", label: "Just save for now" },
+                    ...runs.map((run) => ({ value: run.id, label: run.label })),
+                  ]}
+                />
+              </div>
+            ) : null}
+            <Button
+              type="submit"
+              variant="primary"
+              className="research-res__save"
+              loading={saving}
+              disabled={saving || !canSave}
+            >
+              {useInRun
+                ? (
+                  <span className="research-res__save-text">
+                    Save and use in “<span className="research-res__save-run">{useInRun.label}</span>”
+                  </span>
+                )
+                : intake.ready.length > 0
+                  ? `Save ${linkCount(intake.ready.length)}`
+                  : "Save links"}
+            </Button>
+          </div>
         </div>
       </form>}
       {saveStatus ? (
@@ -1054,7 +1199,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
         </p>
       ) : links.length === 0 ? (
         <p className="research-res__empty">
-          Nothing saved yet — paste a link above, or use /save in chat.
+          Nothing saved yet. Choose Add links, or type /save and a link in chat.
         </p>
       ) : groups.length === 0 && (local.result?.hits.length ?? 0) > 0 ? null : groups.length === 0 ? (
         <div className="research-res__empty research-res__empty--filtered">
@@ -1075,18 +1220,19 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
           <section
             key={group.id}
             className="research-res__group"
-            aria-label={`${group.label} resources`}
+            aria-label={`${USAGE_GROUP_COPY[group.id]?.label ?? group.label} resources`}
           >
             <header className="research-res__group-head">
               <i className="research-res__group-mark" data-group={group.id} aria-hidden />
-              <h3>{group.label}</h3>
+              <h3>{USAGE_GROUP_COPY[group.id]?.label ?? group.label}</h3>
               <span className="research-res__group-count">{group.links.length}</span>
-              <span className="research-res__group-desc">{group.description}</span>
+              <span className="research-res__group-desc">
+                {USAGE_GROUP_COPY[group.id]?.description ?? group.description}
+              </span>
             </header>
             <div className="research-res__items" data-view={view}>
               {group.links.map((link) => {
                 const cited = citingMissions(link);
-                const inRun = attachedToSelected(link);
                 const article = link.xArticle;
                 const resource = resourceByLegacyId.get(link.id);
                 return (
@@ -1141,9 +1287,10 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
                     <span className="research-res-card__sub">{linkDomain(link.url)}</span>
                     <div className="research-res-card__footer">
                       <span className="research-res-card__meta">
-                        {resource ? `${resource.ingest.state.replaceAll("_", " ")} · ` : ""}{cited.length > 0
-                          ? `Cited by ${cited.length} ${cited.length === 1 ? "run" : "runs"}`
-                          : "Not cited yet"}
+                        {[
+                          resource ? resource.ingest.state.replaceAll("_", " ") : null,
+                          cited.length > 0 ? `Used in ${cited.length} ${cited.length === 1 ? "run" : "runs"}` : null,
+                        ].filter(Boolean).join(" · ")}
                       </span>
                       <div className="research-res-card__buttons">
                         {resource?.ingest.state === "failed" && resource.ingest.retryable !== false ? (
@@ -1164,27 +1311,17 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
                         >
                           Open link
                         </Button>
-                        {inRun ? (
-                          <span className="research-res-card__state">
-                            <Icon name="ph:check" width={11} height={11} aria-hidden />
-                            In this run
-                          </span>
-                        ) : selectedMission ? (
-                          <Button
-                            size="xs"
-                            variant="secondary"
-                            leadingIcon="ph:plus"
-                            disabled={attachBusy}
-                            title={addHint(link)}
-                            onClick={() => void attachToRun(link)}
-                          >
-                            Add to run
-                          </Button>
-                        ) : (
-                          <span className="research-res-card__hint">Select a run to add</span>
-                        )}
+                        <ResearchUseInMenu
+                          runs={runs}
+                          usedIn={usedInFor(link)}
+                          onUse={(runId) => useLinkIn(link, runId, true)}
+                          focusId={link.id}
+                        />
                       </div>
                     </div>
+                    {cardNote?.linkId === link.id ? (
+                      <p className="research-res-card__note" data-tone={cardNote.tone}>{cardNote.text}</p>
+                    ) : null}
                   </article>
                 );
               })}
@@ -1197,8 +1334,9 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
         <div className="research-res__nudge">
           <span className="research-res__nudge-mark" aria-hidden>✦</span>
           <span className="research-res__nudge-text">
-            {uncitedCount} of these resources {uncitedCount === 1 ? "is" : "are"} uncited by any
-            run. Start a brief that folds them in?
+            {uncitedCount === 1
+              ? "1 saved link isn’t used in any run yet. Start a brief with it?"
+              : `${uncitedCount} saved links aren’t used in any run yet. Start a brief with them?`}
           </span>
           <Button size="xs" variant="primary" onClick={() => onNavigate("prompt")}>
             Draft the brief
@@ -1224,6 +1362,9 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
             tabIndex={-1}
             onClick={(event) => event.stopPropagation()}
           >
+            <FocusTrapPortalLayersContext.Provider value={overlayPortalLayers}>
+            <PortalLayerRootContext.Provider value={overlayPortalRootId}>
+            <PortalLayerDepthContext.Provider value={overlayLayerDepth + 1}>
             {openLink.githubRepo ? (
               <ResearchGithubRepoViewer
                 summary={openLink.githubRepo}
@@ -1239,7 +1380,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
                     : null) ?? openLink.url,
                 })}
                 removeSlot={removeControl}
-                addToRunSlot={addToRunControl}
+                addToRunSlot={useInControl}
               />
             ) : (
               <>
@@ -1457,7 +1598,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
                 <div className="research-res-overlay__runs">
                   <div className="research-res-overlay__runs-label">
                     <i aria-hidden />
-                    <span>Cited by runs</span>
+                    <span>Used in runs</span>
                   </div>
                   <div className="research-res-overlay__runs-chips">
                     {openCited.map((mission) => (
@@ -1469,7 +1610,8 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
                           onNavigate("desk", { missionId: mission.id });
                         }}
                       >
-                        {mission.title} <span aria-hidden>→</span>
+                        {runs.find((choice) => choice.id === mission.id)?.label ?? cleanRunName(mission.title)}{" "}
+                        <span aria-hidden>→</span>
                       </button>
                     ))}
                   </div>
@@ -1482,11 +1624,6 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
                 {removeControl}
               </div>
               <div className="research-res-overlay__primary-actions">
-                {!selectedMission ? (
-                  <span className="research-res-overlay__hint">
-                    Select a run to add this resource.
-                  </span>
-                ) : null}
                 {/* An ingested paper's saved URL IS its Hugging Face page —
                     `collectIngestUrls` canonicalises every reference to
                     huggingface.co/papers/<id> — so "Open link" already covers
@@ -1535,11 +1672,19 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
                 >
                   Open link
                 </Button>
-                {addToRunControl}
+                {useInControl}
               </div>
             </footer>
               </>
             )}
+            {cardNote?.linkId === openLink.id ? (
+              <p className="research-res-card__note research-res-overlay__note" data-tone={cardNote.tone}>
+                {cardNote.text}
+              </p>
+            ) : null}
+            </PortalLayerDepthContext.Provider>
+            </PortalLayerRootContext.Provider>
+            </FocusTrapPortalLayersContext.Provider>
           </div>
         </div>
       ) : null}

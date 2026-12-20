@@ -33,8 +33,10 @@ test("resources render real SavedLink fields only — no fabricated stats", () =
   assert.match(source, /linkCategoryMeta\(link\.category\)/);
   // Mono title styling is reserved for GitHub links, per the design.
   assert.match(source, /link\.category === "github" \? " research-res-card__title--mono"/);
-  // Honest counts: header line and the /save mention (a real chat command).
-  assert.match(source, /\{links\.length\} saved · from pastes, \/save, and run citations/);
+  // Honest counts: never "0 saved" while loading, and one plain line on what
+  // the page is for (cave#7169).
+  assert.match(source, /\{loading \? "Loading…" : `\$\{links\.length\} saved`\}/);
+  assert.match(source, /Links you’ve saved\. Use any of them as a source in a research run\./);
 });
 
 test("cited-by is derived by cross-referencing normalized mission source urls", () => {
@@ -43,13 +45,13 @@ test("cited-by is derived by cross-referencing normalized mission source urls", 
   assert.match(source, /for \(const mission of research\.missions\)/);
   assert.match(source, /if \(source\.url\) urls\.add\(savedLinkDedupeKey\(source\.url\)\)/);
   assert.match(source, /citedByIndex\.get\(savedLinkDedupeKey\(link\.url\)\)/);
-  // Cards surface an honest citation state for both cited and uncited links.
-  assert.match(source, /cited\.length > 0\s*\?/);
+  // Cards count the runs that use a link, and say nothing when none do
+  // (cave#7169: one quiet line instead of "Not cited yet" on every card).
   assert.match(
     source,
-    /`Cited by \$\{cited\.length\} \$\{cited\.length === 1 \? "run" : "runs"\}`/,
+    /cited\.length > 0 \? `Used in \$\{cited\.length\} \$\{cited\.length === 1 \? "run" : "runs"\}` : null/,
   );
-  assert.match(source, /"Not cited yet"/);
+  assert.doesNotMatch(source, /Not cited yet|Cited by|uncited by/);
   // Overlay chips jump to the citing run on the Desk.
   assert.match(source, /onNavigate\("desk", \{ missionId: mission\.id \}\)/);
   // The uncited nudge is derived from the same cross-reference and routes to
@@ -60,22 +62,20 @@ test("cited-by is derived by cross-referencing normalized mission source urls", 
   assert.match(source, /Draft the brief/);
 });
 
-test("add-to-run uses the evidence ledger's attach-source candidate mechanism", () => {
-  // Same action, same shape: candidate status, web sourceType, on the
-  // currently selected mission via research.act.
+test("Use in attaches through the evidence ledger's attach-source candidate mechanism (cave#7169)", () => {
+  // Same action, same shape: candidate status, web sourceType, on the run the
+  // person named, via research.act.
   assert.match(source, /action: "attach-source"/);
   assert.match(source, /status: "candidate"/);
   assert.match(source, /sourceType: "web"/);
-  assert.match(source, /await act\(selectedMission\.id, \{/);
-  // No-mission and already-attached states are explicit instead of presenting
-  // an unexplained disabled action.
-  assert.match(source, /\) : selectedMission \? \(/);
-  assert.match(source, /disabled=\{attachBusy\}/);
-  assert.match(source, /Select a run on the Desk first/);
-  assert.match(source, /Select a run to add/);
-  assert.match(source, /In this run/);
-  // Already-attached links (deduped-key match) can't be attached twice.
-  assert.match(source, /selectedMission\.sources\.some\(\s*\(source\) => source\.url && savedLinkDedupeKey\(source\.url\) === key/);
+  assert.match(source, /: act\(run\.id, \{\s*action: "attach-source"/);
+  // Cards and the open link offer one "Use in…" menu; the run is named at the
+  // moment of use, never taken from the Desk's selection.
+  assert.equal(source.match(/<ResearchUseInMenu\b/g)?.length, 2);
+  assert.doesNotMatch(source, /Add to run|Select a run|In this run|\bselectedMission\b/);
+  // A run that already has the link (deduped key) is marked, not re-added.
+  assert.match(source, /new Set\(citingMissions\(link\)\.map\(\(mission\) => mission\.id\)\)/);
+  assert.match(source, /const inRun = new Set\(run\.sources\.flatMap\(\(source\) => source\.url \? \[savedLinkDedupeKey\(source\.url\)\] : \[\]\)\)/);
 });
 
 test("remove is a two-step inline confirm wired to durable resources with compatibility fallback", () => {
@@ -89,7 +89,7 @@ test("remove is a two-step inline confirm wired to durable resources with compat
   // reimplementing a second, divergent delete path.
   assert.match(source, /const removeControl = openLink \? \(\s*confirmingRemove \? \(/);
   assert.match(source, /removeSlot=\{removeControl\}/);
-  assert.match(source, /addToRunSlot=\{addToRunControl\}/);
+  assert.match(source, /addToRunSlot=\{useInControl\}/);
   assert.match(source, />\s*Keep\s*<\/Button>/);
   assert.match(source, /setConfirmingRemove\(true\)/);
   assert.match(source, /resource \? await local\.remove\(resource\.id\) : await remove\(openLink\.id\)/);
@@ -148,7 +148,13 @@ test("grid/rows view persists under cave:research:res-view with an SSR guard", (
 });
 
 test("detail overlay is a focus-trapped dialog with honest copy/open actions", () => {
-  assert.match(source, /useFocusTrap\(Boolean\(openLink\), dialogRef, \{\s*onEscape: handleOverlayEscape,\s*containTabFocus: true,\s*\}\)/);
+  // The open link's "Use in…" list portals to <body>; the trap counts it in
+  // (cave#7169), so the list is reachable by keyboard and Escape closes it first.
+  assert.match(
+    source,
+    /useFocusTrap\(Boolean\(openLink\), dialogRef, \{\s*onEscape: handleOverlayEscape,\s*containTabFocus: true,\s*portalLayers: overlayPortalLayers,\s*portalRootId: overlayPortalRootId,\s*\}\)/,
+  );
+  assert.match(source, /<FocusTrapPortalLayersContext\.Provider value=\{overlayPortalLayers\}>/);
   assert.match(source, /role="dialog"/);
   assert.match(source, /aria-modal="true"/);
   assert.match(source, /aria-labelledby="research-res-overlay-title"/);
@@ -235,7 +241,7 @@ test("the paper reader opens directly into a near-bezelless focus mode", () => {
 
 test("resources expose a labeled multiline batch intake with truthful preview", () => {
   assert.match(source, /summarizeLinkIntake\(draft, links\)/);
-  assert.match(source, /<label htmlFor="research-resource-intake">Add resources<\/label>/);
+  assert.match(source, /<label htmlFor="research-resource-intake">Add links<\/label>/);
   assert.match(source, /<textarea[\s\S]*id="research-resource-intake"/);
   assert.match(
     source,
@@ -262,24 +268,30 @@ test("resources expose a labeled multiline batch intake with truthful preview", 
   );
   assert.match(source, /event\.metaKey \|\| event\.ctrlKey/);
   assert.match(source, /event\.currentTarget\.form\?\.requestSubmit\(\)/);
-  assert.match(source, />\s*Save resources\s*<\/Button>/);
+  // The button says what Save will do: save, or save and use in a named run.
+  assert.match(source, /Save and use in “<span className="research-res__save-run">\{useInRun\.label\}<\/span>”/);
+  assert.match(source, /`Save \$\{linkCount\(intake\.ready\.length\)\}`/);
+  assert.match(source, /: "Save links"\}/);
   assert.doesNotMatch(source, /research-res__saverow/);
 });
 
-test("batch save feedback uses resource vocabulary and preserves duplicate-only drafts", () => {
+test("batch save feedback speaks of links and keeps a duplicate-only draft unless it was used in a run", () => {
   assert.match(
     source,
-    /const submittedDraft = draft;[\s\S]{0,600}setSaving\(true\);\s*const result = await save\(submittedDraft\)/,
+    /savingRef\.current = true;\s*setSaving\(true\);\s*try \{\s*await saveBatch\(\);\s*\} finally \{\s*savingRef\.current = false;\s*setSaving\(false\);/,
   );
+  // Save stays busy through the run attaches, not just the save (cave#7169).
+  assert.match(source, /const submittedDraft = draft;[\s\S]{0,600}const result = await save\(submittedDraft\)/);
   assert.match(source, /const totalSaveFailure = !result\.ok \|\| \(/);
-  assert.match(source, /if \(!totalSaveFailure\) announce\(message, "polite"\);/);
+  assert.match(source, /const alert = totalSaveFailure \|\| failedUrls\.length > 0;/);
+  assert.match(source, /if \(!alert\) announce\(message, "polite"\);/);
   assert.doesNotMatch(source, /announce\(message, totalSaveFailure \? "assertive" : "polite"\)/);
   assert.match(source, /No links found\. Paste full http:\/\/ or https:\/\/ URLs\./);
   assert.match(source, /All \$\{result\.duplicates\}[\s\S]{0,160}already saved/);
-  assert.match(source, /Saved \$\{result\.added\}[\s\S]{0,160}resource/);
+  assert.match(source, /Saved \$\{linkCount\(result\.added\)\}/);
   assert.match(
     source,
-    /if \(result\.added > 0\)[\s\S]*setDraft\(\(current\) => current === submittedDraft \? remaining\.join\("\\n"\) : current\)/,
+    /if \(result\.ok && \(result\.added > 0 \|\| usedAny\)\)[\s\S]*setDraft\(\(current\) => current === submittedDraft \? remaining\.join\("\\n"\) : current\)/,
     "a completed save only clears the batch that was actually submitted",
   );
   assert.match(
@@ -297,7 +309,7 @@ test("batch save feedback uses resource vocabulary and preserves duplicate-only 
 test("resources filter by type before workflow-first grouping", () => {
   assert.match(
     source,
-    /groupSavedLinksByUsage\(\s*visibleLinks,\s*citedByIndex,\s*selectedMission\?\.id/,
+    /groupSavedLinksByUsage\(\s*visibleLinks,\s*citedByIndex\)/,
   );
   assert.doesNotMatch(source, /groupSavedLinks\(/);
   assert.match(source, /<SearchInput/);
@@ -321,8 +333,7 @@ test("resource cards and details keep actions in predictable footers", () => {
   assert.match(source, /className="research-res-card__footer"/);
   assert.match(source, /context\.openUrl\(link\.url\)/);
   assert.match(source, />\s*Open link\s*<\/Button>/);
-  assert.match(source, /In this run/);
-  assert.match(source, /Select a run to add/);
+  assert.match(source, /<ResearchUseInMenu\s+runs=\{runs\}\s+usedIn=\{usedInFor\(link\)\}/);
   assert.match(source, /className="research-res-overlay__primary-actions"/);
   assert.match(source, /context\.openUrl\(openLink\.url\)/);
   assert.match(styles, /\.research-res-card__footer/);
@@ -333,7 +344,7 @@ test("Resources mounts Grab from X inline without changing the five-tab host", (
   assert.match(source, /import \{ ResearchXSources \} from "\.\/research-x-sources\.tsx"/);
   assert.match(
     source,
-    /<ResearchXSources\s+familiar=\{context\.activeFamiliar\}\s+selectedMissionId=\{selectedMission\?\.id \?\? null\}\s+onMissionAttached=\{research\.applyMission\}/,
+    /<ResearchXSources\s+familiar=\{context\.activeFamiliar\}\s+selectedMissionId=\{research\.selected\?\.id \?\? null\}\s+onMissionAttached=\{research\.applyMission\}/,
   );
   assert.match(source, /<ResearchXSources[\s\S]*<form id="research-resource-import" className="research-res__intake"/);
 });
@@ -566,25 +577,53 @@ test("the X Article reader keeps focus, selection, and overflow on the same boun
   assert.match(ruleBody(".research-x-article-reader", narrowAt), /max-block-size: 44vh/);
 });
 
-test("the Add to run target is a visible, labelled run picker that moves the Desk selection (cave#6921)", () => {
-  // Same pattern as Studio's run pickers: a visible label bound to the host
-  // StandardSelect, drawn only when there is a run to target, whose value is
-  // the Desk selection.
-  assert.match(source, /htmlFor="research-resource-target">\s*Adding to\s*<\/label>/);
-  assert.match(source, /<StandardSelect<string>\s*id="research-resource-target"\s*label="Adding to"/);
-  assert.match(source, /value=\{selectedMission\?\.id \?\? ""\}/);
-  assert.match(source, /onChange=\{research\.select\}/);
-  assert.match(source, /research\.missions\.length > 0 \?/);
-  // It sits above every Add control: before the X sources, the import form,
-  // and the shelves whose cards carry "Add to run".
-  const target = source.indexOf('className="research-res__target"');
-  assert.ok(target > source.indexOf("</header>"));
-  assert.ok(target < source.indexOf("<ResearchXSources"));
-  assert.ok(target < source.indexOf('id="research-resource-import"'));
-  assert.ok(target < source.indexOf("groups.map((group) =>"));
+test("Use in is an optional, labelled run picker in the Add panel that never moves the Desk selection (cave#7169)", () => {
+  // cave#7169 supersedes cave#6921's page-level "Adding to" picker: the run is
+  // named at the moment of the action, so nothing acts on a hidden selection.
+  assert.doesNotMatch(source, /research-resource-target|Adding to/);
+  assert.doesNotMatch(source, /research\.select\b/);
+  assert.match(source, /htmlFor="research-resource-use-in">\s*Use in\s*<\/label>/);
+  assert.match(source, /<StandardSelect<string>\s*id="research-resource-use-in"\s*label="Use in"/);
+  assert.match(source, /\{ value: "", label: "Just save for now" \}/);
+  assert.match(source, /const \[useInId, setUseInId\] = useState\(""\)/);
+  assert.match(source, /runs\.length > 0 \?/);
+  // It lives inside the Add panel, beside Save.
+  const useIn = source.indexOf('id="research-resource-use-in"');
+  assert.ok(useIn > source.indexOf('id="research-resource-import"'));
+  assert.ok(useIn < source.indexOf("</form>"));
   // Semantic tokens only, and motion honours reduced-motion.
-  const rule = styles.match(/\.research-res__target-select \{([^}]*)\}/)?.[1] ?? "";
+  const rule = styles.match(/\.research-res__use-in-select \{([^}]*)\}/)?.[1] ?? "";
   assert.ok(rule.length > 0);
   assert.doesNotMatch(rule, /#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i);
-  assert.match(styles, /\.research-res__target-select \{ transition: none; \}/);
+  assert.match(styles, /\.research-res__use-in-select,\s*\.research-res-use-in__run \{ transition: none; \}/);
+});
+
+test("Use in picker draws one arrow: the shared select's own (cave#7169)", () => {
+  const rule = styles.match(/\.research-res__use-in-select \{([^}]*)\}/)?.[1] ?? "";
+  assert.ok(rule, "the Use in select keeps its own sizing rule");
+  // StandardSelect renders ph:caret-down-bold inside the trigger; a second,
+  // painted caret (a leftover from the native <select>) doubles it.
+  assert.doesNotMatch(rule, /background-image|appearance/);
+  assert.match(source, /className="research-res__use-in-select focus-ring"/);
+});
+
+test("long run names keep their room: menu rows never shrink, the phone picker never outgrows the panel (cave#7169)", () => {
+  const row = styles.match(/\.research-res-use-in__run \{([^}]*)\}/)?.[1] ?? "";
+  // The list caps its height and scrolls; a shrinkable row is squeezed to its
+  // 44px minimum and cuts a two-line name in half.
+  assert.match(row, /flex-shrink: 0;/);
+  // A wrapping column sizes its line to the widest item, so "stretch" fills
+  // that line rather than the panel; on phones the actions never wrap.
+  const phone = styles.slice(styles.indexOf("@container research-desk (max-width: 560px)"));
+  assert.match(phone, /\.research-res__intake-actions \{\s*flex-wrap: nowrap;\s*\}/);
+});
+
+test("Save cuts a long run name short with one inline line, so its spoken name has no stray spaces (cave#7169)", () => {
+  const text = styles.match(/\.research-res__save-text \{([^}]*)\}/)?.[1] ?? "";
+  // Flex items get a space around each piece in the accessible name, which
+  // turned “Run” into “ Run ”; one block line with an ellipsis does not.
+  assert.doesNotMatch(text, /display: (inline-)?flex/);
+  assert.match(text, /display: block;/);
+  assert.match(text, /text-overflow: ellipsis;/);
+  assert.match(text, /white-space: nowrap;/);
 });

@@ -173,7 +173,13 @@ export function useResearchMissions(familiarId: string) {
     }
   }, [load]);
 
-  const act = useCallback(async (id: string, input: ResearchMissionActionInput) => {
+  /** `select: false` updates the run without moving the Desk's selection
+   *  (Resources' "Use in", cave#7169); the default keeps selecting it. */
+  const act = useCallback(async (
+    id: string,
+    input: ResearchMissionActionInput,
+    options: { select?: boolean } = {},
+  ) => {
     try {
       const result = await actOnResearchMission(id, input);
       if (!result.ok || !result.mission) {
@@ -188,7 +194,7 @@ export function useResearchMissions(familiarId: string) {
         missions: current.missions.map((mission) => (
           mission.id === result.mission!.id ? result.mission! : mission
         )),
-        selectedId: result.mission!.id,
+        selectedId: options.select === false ? current.selectedId : result.mission!.id,
         error: null,
       }));
       return { ok: true as const, mission: result.mission };

@@ -34,53 +34,120 @@
 .research-res__count {
   font-size: var(--text-sm);
   color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+/* One plain line on what the page is for (Cave issue 7169). It sits under the
+   sticky title row, so scrolling 800 links keeps only that row pinned. */
+.research-res__lede {
+  margin: calc(-1 * var(--space-2)) 0 0;
+  max-width: 62ch;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--text-secondary);
 }
 
-/* ── Add target: the run "Add to run" acts on (Cave issue 6921). Mirrors
-   Studio's run pickers (surface-research-studio.css .research-studio__select)
-   — a labelled control with one obvious current value — because that sheet
-   only loads with the Studio tab. ── */
-.research-res__target {
+/* ── Use in: the optional run a batch is added to, chosen beside Save (Cave
+   issue 7169). Mirrors Studio's run pickers (surface-research-studio.css
+   .research-studio__select), a labelled control with one obvious current
+   value, because that sheet only loads with the Studio tab. ── */
+.research-res__intake-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.research-res__use-in {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  flex-wrap: wrap;
   min-width: 0;
 }
-.research-res__target-label {
+.research-res__use-in-label {
   font-size: var(--text-sm);
   color: var(--text-muted);
 }
-.research-res__target-select {
-  appearance: none;
-  -webkit-appearance: none;
-  max-width: 100%;
+.research-res__use-in-select {
+  max-width: min(100%, 320px);
   min-width: 0;
-  padding: var(--space-1) var(--space-8) var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   background-color: color-mix(in oklch, var(--bg-base) 55%, transparent);
-  background-image: linear-gradient(45deg, transparent 50%, var(--text-muted) 50%),
-    linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
-  background-position: calc(100% - 16px) center, calc(100% - 11px) center;
-  background-size: 5px 5px, 5px 5px;
-  background-repeat: no-repeat;
   font-size: var(--text-sm);
   color: var(--text-primary);
   cursor: pointer;
   transition: border-color 120ms ease;
 }
-.research-res__target-value {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.research-res__target-select:hover {
+.research-res__use-in-select:hover {
   border-color: color-mix(in oklch, var(--research-accent) 45%, transparent);
 }
-.research-res__target-select:focus-visible {
+.research-res__use-in-select:focus-visible {
   border-color: var(--accent-presence, var(--research-accent));
+}
+
+/* ── Use in… (Cave issue 7169): one quiet list of runs in a popover. A run that
+   already has the link reads as done, not as a disabled mystery. ── */
+.research-res-use-in {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 240px;
+  max-width: min(360px, calc(100vw - var(--space-8)));
+  max-height: min(320px, 60vh);
+  overflow-y: auto;
+  padding: var(--space-2);
+}
+.research-res-use-in__title {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.research-res-use-in__run {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  align-items: flex-start;
+  gap: calc(var(--space-1) / 2);
+  min-height: var(--touch-target);
+  justify-content: center;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.research-res-use-in__run:hover:not([aria-disabled="true"]) {
+  background: color-mix(in oklch, var(--research-accent) 12%, transparent);
+}
+/* Still focusable (aria-disabled), so a keyboard user hears why it's done. */
+.research-res-use-in__run[aria-disabled="true"] {
+  cursor: default;
+  color: var(--text-secondary);
+}
+.research-res-use-in__name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.research-res-use-in__state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--research-accent);
 }
 
 /* ── Local evidence: dense authority-first rows, not a second card shelf. ── */
@@ -507,9 +574,7 @@
   color: var(--text-primary);
 }
 .research-res__intake-head p,
-.research-res__intake-head kbd,
-.research-res-card__hint,
-.research-res-overlay__hint {
+.research-res__intake-head kbd {
   margin: 0;
   font-size: var(--text-xs);
   color: var(--text-muted);
@@ -547,8 +612,7 @@
   gap: var(--space-1);
   flex-wrap: wrap;
 }
-.research-res__intake-types > span,
-.research-res-card__state {
+.research-res__intake-types > span {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -560,6 +624,19 @@
   margin: 0;
   font-size: var(--text-sm);
   color: var(--text-muted);
+}
+/* Save names the run it will use; a long name is cut short on the line, and
+   the button's accessible name keeps every word (Cave issue 7169). */
+.research-res__save {
+  min-width: 0;
+  max-width: 100%;
+}
+.research-res__save-text {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .research-res__save-failures {
   display: flex;
@@ -850,9 +927,20 @@
   color: var(--text-muted);
   white-space: nowrap;
 }
-.research-res-card__state {
-  flex: none;
-  color: var(--research-accent);
+/* What a card's "Use in…" just did, said on the card wherever it now sits. */
+.research-res-card__note {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.research-res-card__note[data-tone="alert"] {
+  color: var(--danger-text);
+}
+.research-res-overlay__note {
+  padding: 0 var(--space-4) var(--space-3);
+  text-align: end;
 }
 
 /* Rows variant: one horizontal line per resource. */
@@ -1411,7 +1499,6 @@
   background: color-mix(in oklch, var(--bg-base) 45%, transparent);
   border-top: 1px solid var(--border);
 }
-.research-res-overlay__hint { font-size: var(--text-xs); color: var(--text-muted); }
 .research-res-overlay__remove {
   display: flex;
   align-items: center;
@@ -1439,7 +1526,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .research-res-overlay__source-btn,
-  .research-res__target-select { transition: none; }
+  .research-res__use-in-select,
+  .research-res-use-in__run { transition: none; }
 }
 
 /* ── Responsive: follow the desk's container breakpoints. ── */
@@ -1454,10 +1542,28 @@
     width: 100%;
   }
   .research-res-card[data-view="rows"] .research-res-card__title { max-width: 220px; }
+  /* Issue 7169: one scrolling row of filters, edge to edge, so the first
+     saved link shows sooner on a phone. */
+  .research-res__chips {
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    min-width: 0;
+    margin-inline: calc(-1 * var(--space-5));
+    padding-inline: var(--space-5);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .research-res__chips::-webkit-scrollbar { display: none; }
+  .research-res__chip { flex: none; }
 }
 
 @container research-desk (max-width: 560px) {
   .research-res { padding: var(--space-4) var(--space-3) var(--space-5); }
+  .research-res__chips {
+    margin-inline: calc(-1 * var(--space-3));
+    padding-inline: var(--space-3);
+  }
   .research-x__field-row,
   .research-x-post__footer,
   .research-x-source__actions {
@@ -1494,6 +1600,15 @@
   .research-res-catalog-row__actions .ui-btn { flex: 1; }
   .research-res-catalog-row__state { align-self: flex-start; }
   .research-res__intake-footer .ui-btn { width: 100%; }
+  .research-res__intake-actions,
+  .research-res__use-in {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .research-res__intake-actions {
+    flex-wrap: nowrap;
+  }
+  .research-res__use-in-select { max-width: none; }
   .research-res__items[data-view="grid"] { grid-template-columns: 1fr; }
   /* Single column already: capping here would re-create the gap this fixes. */
   .research-res-card[data-view="grid"] { max-width: none; }
