@@ -409,7 +409,7 @@ test("bound inputs are clearable — raw drafts parse on blur/Enter/submit", () 
 test("angle chips derive from real mission/link titles — never canned topics", () => {
   // Seeds are recent mission titles + saved-link titles…
   assert.match(promptTab, /research\.missions\s*\n?\s*\.filter\(\(mission\) => mission\.status !== "archived"\)/);
-  assert.match(promptTab, /\.map\(\(mission\) => mission\.title\)/);
+  assert.match(promptTab, /\.map\(\(mission\) => cleanRunName\(mission\.title\)\)/);
   assert.match(promptTab, /links\.links\.slice\(0, ANGLE_SEEDS_PER_POOL\)\.map\(\(link\) => link\.title\)/);
   // …empty seeds render nothing…
   assert.match(composer, /if \(unique\.length === 0\) return \[\];/);

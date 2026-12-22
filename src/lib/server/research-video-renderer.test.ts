@@ -8,6 +8,8 @@ import { after, test } from "node:test";
 
 import sharp from "sharp";
 
+import { speechPcm } from "../../../tests/speech-fixture.ts";
+import { pcmWav } from "./research-pcm-wav.ts";
 import type { ResearchGenerationStoryboardScene } from "@opencoven/research-host/lib/research-generations";
 
 const temporary = await mkdtemp(path.join(tmpdir(), "cave-video-renderer-"));
@@ -136,7 +138,7 @@ test("sequence rendering passes frozen config, required codecs, and the shared s
     {
       synthesize: async (...args) => {
         synthesisCalls.push(args);
-        return { bytes: wav([1, 2]), voice: "piper-lessac-medium" };
+        return { bytes: pcmWav(speechPcm(""), { channels: 1, sampleRate: 8_000, bitsPerSample: 16 }), voice: "piper-lessac-medium" };
       },
       renderStill: async () => new Uint8Array([80, 78, 71]),
       runFfmpeg: async (args, cwd, signal) => {
@@ -154,7 +156,7 @@ test("sequence rendering passes frozen config, required codecs, and the shared s
           },
           { codec_type: "audio", codec_name: "aac" },
         ],
-        format: { duration: "0.001" },
+        format: { duration: "1.550" },
       }),
     },
   );
@@ -170,8 +172,9 @@ test("sequence rendering passes frozen config, required codecs, and the shared s
   assert.ok(ffmpegCall?.args.includes("aac"));
   assert.ok(ffmpegCall?.args.includes("yuv420p"));
   assert.ok(ffmpegCall?.args.includes("+faststart"));
+  assert.ok(!ffmpegCall?.args.includes("-shortest"), "the picture never cuts the voice short");
   assert.deepEqual(result, {
-    durationMs: 1,
+    durationMs: 50 + 600 + 900,
     provider: "local",
     voice: "piper-lessac-medium",
   });
@@ -272,7 +275,7 @@ test("sequence duration is bounded after each synthesis, before later still work
           synthesize: async () => {
             synthesisCalls += 1;
             return {
-              bytes: wav(Array.from({ length: 8_000 }, () => 1)),
+              bytes: pcmWav(speechPcm("", { speechMs: 900 }), { channels: 1, sampleRate: 8_000, bitsPerSample: 16 }),
               voice: "piper-lessac-medium",
             };
           },
@@ -286,6 +289,46 @@ test("sequence duration is bounded after each synthesis, before later still work
   );
   assert.equal(synthesisCalls, 2);
   assert.equal(stillCalls, 1);
+});
+
+test("a video that ends before its narration is refused", async () => {
+  const workDir = path.join(temporary, "short-output");
+  await assert.rejects(
+    () => renderResearchVideoSequence(
+      {
+        scenes: [scene],
+        provider: "local",
+        voice: "piper-lessac-medium",
+        maxDurationMs: 30_000,
+        outputPath: path.join(workDir, "output.mp4"),
+        workDir,
+        signal: new AbortController().signal,
+        reportStage: async () => {},
+      },
+      {
+        synthesize: async () => ({
+          bytes: pcmWav(speechPcm(""), { channels: 1, sampleRate: 8_000, bitsPerSample: 16 }),
+          voice: "piper-lessac-medium",
+        }),
+        renderStill: async () => new Uint8Array([1]),
+        runFfmpeg: async () => {},
+        probeVideo: async () => ({
+          streams: [
+            { codec_type: "video", codec_name: "h264", width: 1280, height: 720, pix_fmt: "yuv420p" },
+            { codec_type: "audio", codec_name: "aac" },
+          ],
+          format: { duration: "0.600" },
+        }),
+      },
+    ),
+    /the video ends before the narration does/,
+  );
+});
+
+test("on-screen text that does not fit says so", () => {
+  const svg = storyboardSceneToSvg({ ...scene, bullets: ["measured ".repeat(40).trim()] });
+  assert.match(svg, /measured…</);
+  assert.doesNotMatch(storyboardSceneToSvg(scene), /…/);
 });
 
 test("ffprobe validation enforces codecs, dimensions, and duration", () => {

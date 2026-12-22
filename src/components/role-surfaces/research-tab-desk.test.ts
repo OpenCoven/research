@@ -112,7 +112,7 @@ test("running and completed blocks stay honest about their data", () => {
   // design's findings chips are not derivable and are skipped.
   // …rendered through the line-clamp so a long abstract stays compact with a
   // "View more" toggle, but it is still the raw iteration summary.
-  assert.match(detail, /<ClampedText className="research-desk-block__abstract" text=\{iteration\.summary\} \/>/);
+  assert.match(detail, /<ClampedMarkdown className="research-desk-block__abstract" text=\{iteration\.summary\} \/>/);
   assert.match(detail, /\{mission\.sources\.length\} sources · \{sourceCounts\.used\} used/);
   assert.doesNotMatch(detail, /Finding 1|compFindings/);
 });

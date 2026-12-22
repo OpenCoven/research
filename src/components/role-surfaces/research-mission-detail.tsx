@@ -19,6 +19,7 @@
  * missing are omitted rather than invented.
  */
 
+import { cleanRunName } from "../../lib/research-run-names.ts";
 import { Suspense, lazy, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Button } from "@opencoven/research-host/components/ui/button";
 import { ErrorState } from "@opencoven/research-host/components/ui/error-state";
@@ -26,7 +27,7 @@ import { SkeletonRows } from "@opencoven/research-host/components/ui/skeleton";
 import { useAnnouncer } from "@opencoven/research-host/components/ui/live-region";
 import { Modal } from "@opencoven/research-host/components/ui/modal";
 import { CitationSources } from "@opencoven/research-host/components/ui/citation";
-import { ClampedText } from "@opencoven/research-host/components/ui/clamped-text";
+import { ClampedMarkdown } from "./research-clamped-markdown.tsx";
 import { Tabs } from "@opencoven/research-host/components/ui/tabs";
 import { sourcesToCitations } from "@opencoven/research-host/lib/citations";
 import { copyText } from "@opencoven/research-host/lib/clipboard";
@@ -413,7 +414,7 @@ function HistoricalResearchRunDetail({
                   {report.artifacts.map((artifact) => (
                     <li key={artifact.id} data-status={artifact.status}>
                       <em>{artifact.status}</em>
-                      <span>{artifact.title}{artifact.kind ? ` · ${artifact.kind}` : ""}</span>
+                      <span>{cleanRunName(artifact.title)}{artifact.kind ? ` · ${artifact.kind}` : ""}</span>
                     </li>
                   ))}
                 </ul>
@@ -948,8 +949,8 @@ export function ResearchMissionDetail({
                   </>
                 ) : null}
               </span>
-              <h2 id="research-mission-title">{mission.title}</h2>
-              {researchIntentAddsContext(mission) ? <ClampedText lines={4} text={mission.intent} /> : null}
+              <h2 id="research-mission-title">{cleanRunName(mission.title)}</h2>
+              {researchIntentAddsContext(mission) ? <ClampedMarkdown lines={4} text={mission.intent} /> : null}
             </div>
             {originSessionId || sessionId ? (
               <div className="research-mission-detail__header-actions">
@@ -1039,7 +1040,7 @@ export function ResearchMissionDetail({
                 ) : null}
               </div>
               {iteration?.summary ? (
-                <ClampedText className="research-desk-block__note" text={iteration.summary} />
+                <ClampedMarkdown className="research-desk-block__note" text={iteration.summary} />
               ) : null}
               {/* The sources the mission actually leaned on, rendered as
                   citations under the synthesis (the same shared component the
@@ -1406,7 +1407,7 @@ export function ResearchMissionDetail({
                     <li key={artifact.id} data-status={artifact.status}>
                       <em>{artifact.status}</em>
                       <span>
-                        {artifact.title}
+                        {cleanRunName(artifact.title)}
                         {artifact.kind ? ` · ${artifact.kind}` : ""}
                       </span>
                     </li>
@@ -1428,7 +1429,7 @@ export function ResearchMissionDetail({
                 </span>
               </div>
               {iteration?.summary ? (
-                <ClampedText className="research-desk-block__abstract" text={iteration.summary} />
+                <ClampedMarkdown className="research-desk-block__abstract" text={iteration.summary} />
               ) : (
                 <p className="research-desk-block__empty">
                   The run finished without a written summary — open the artifacts for the findings.

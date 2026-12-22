@@ -8,6 +8,9 @@ import {
   RESEARCH_MEDIA_LENGTH_LIMITS,
   type ResearchMediaRenderConfig,
 } from "@opencoven/research-host/lib/research-generations";
+import { speechPcm } from "../../../tests/speech-fixture.ts";
+import { pcmWav } from "./research-pcm-wav.ts";
+import { CLOSING_PAUSE_MS, masterSpeech } from "./research-speech-quality.ts";
 import type { ResearchMediaJobContext } from "./research-media-job-contract.ts";
 import {
   DEFAULT_ELEVENLABS_MODEL_ID,
@@ -39,6 +42,10 @@ after(async () => {
   else process.env.COVEN_RESEARCH_MEDIA_DIR = previousMediaRoot;
   await rm(mediaRoot, { recursive: true, force: true });
 });
+
+const FORMAT = { channels: 1, sampleRate: 8_000, bitsPerSample: 16 };
+/** A believable reading of `text`, so the render's speech check has something to judge. */
+const spoken = (text = ""): Uint8Array => pcmWav(speechPcm(text), FORMAT);
 
 function wav(samples: number[]): Uint8Array {
   const bytes = wavWithDataBytes(samples.length * 2);
@@ -170,7 +177,7 @@ test("podcast uses the exact frozen provider and voice and stores measured metad
         synthesize: async (text, provider, voice, signal) => {
           calls.push({ text, provider, voice, signal });
           return {
-            bytes: wav(text === "Opening" ? [1, 2] : [3, 4]),
+            bytes: spoken(text),
             voice,
           };
         },
@@ -196,7 +203,7 @@ test("podcast uses the exact frozen provider and voice and stores measured metad
     if (result.content.kind !== "podcast") continue;
     assert.equal(result.content.audio?.provider, config.provider);
     assert.equal(result.content.audio?.voice, config.voice);
-    assert.equal(result.content.audio?.durationMs, 1);
+    assert.equal(result.content.audio?.durationMs, 2 * (50 + 600) + 450 + CLOSING_PAUSE_MS, "both turns, the pause between, and the close");
   }
 });
 
@@ -219,7 +226,7 @@ test("dialogue segments synthesize with their speaker's frozen voice", async () 
     {
       synthesize: async (text, _provider, voice) => {
         calls.push({ text, voice });
-        return { bytes: wav([1]), voice };
+        return { bytes: spoken(text), voice };
       },
     },
   );
@@ -247,7 +254,7 @@ test("a segment failure is honest and names the failing index", async () => {
     {
       synthesize: async (text, _provider, voice) => {
         if (text === "second") throw new Error("engine offline");
-        return { bytes: wav([1]), voice };
+        return { bytes: spoken(text), voice };
       },
     },
   );
@@ -300,6 +307,30 @@ test("cancellation aborts in-flight synthesis and removes partial media", async 
   );
 });
 
+test("a turn that lost words is read again with the next seed, or stops the render", async () => {
+  const text = "The improvement held across every machine we tested, including the oldest laptop.";
+  const render = (generationId: string, recovers: boolean) => {
+    const seeds: Array<number | undefined> = [];
+    const run = createPodcastMediaJobDefinition({
+      familiarId: "nova",
+      generationId,
+      script: [1, 2, 3, 4, 5].map((n) => ({ id: `segment-${n}`, text: `${n} ${text}` })),
+      renderConfig: renderConfig({ provider: "elevenlabs", voice: "21m00Tcm4TlvDq8ikWAM", seed: 40 }),
+    }, {
+      synthesize: async (line, _provider, voice, _signal, options) => {
+        if (line.startsWith("3")) seeds.push(options?.seed);
+        const short = line.startsWith("3") && !(recovers && seeds.length > 1);
+        return { bytes: short ? pcmWav(speechPcm(line, { speechMs: 2_800 }), FORMAT) : spoken(line), voice };
+      },
+    }).run(jobContext());
+    return { run, seeds };
+  };
+  const recovered = render("podcast-reread", true);
+  assert.equal((await recovered.run).content.kind, "podcast");
+  assert.deepEqual(recovered.seeds, [40, 39]);
+  await assert.rejects(render("podcast-lost-words", false).run, /podcast segment 3 failed: .*words are missing/);
+});
+
 test("output above the audio cap fails without publishing a media ref", async () => {
   const definition = createPodcastMediaJobDefinition(
     {
@@ -347,7 +378,7 @@ test("every preset budget is enforced before synthesis", async () => {
       {
         synthesize: async (_text, _provider, voice) => {
           synthesisCalls += 1;
-          return { bytes: wav([1]), voice };
+          return { bytes: spoken(text), voice };
         },
       },
     );
@@ -371,7 +402,7 @@ test("each segment is bounded for one TTS request before synthesis", async () =>
     {
       synthesize: async (_text, _provider, voice) => {
         synthesisCalls += 1;
-        return { bytes: wav([1]), voice };
+        return { bytes: spoken(text), voice };
       },
     },
   );
@@ -421,7 +452,7 @@ test("ElevenLabs error detail reads only a bounded streamed prefix", async () =>
 });
 
 test("stored bytes equal the single assembled WAV", async () => {
-  const chunks = [wav([1, 2]), wav([3, 4])];
+  const chunks = [spoken("Opening"), spoken("Findings")];
   let index = 0;
   const definition = createPodcastMediaJobDefinition(
     {
@@ -447,7 +478,7 @@ test("stored bytes equal the single assembled WAV", async () => {
       "podcast-bytes",
       "podcast.wav",
     ),
-    concatPcmWav(chunks),
+    concatPcmWav([masterSpeech(chunks[0]), masterSpeech(chunks[1], CLOSING_PAUSE_MS)]),
   );
 });
 
@@ -560,7 +591,7 @@ test("podcast segments synthesize with cross-segment context and the offline mod
     {
       synthesize: async (text, _provider, voice, _signal, options) => {
         seen.push({ text, options: options as SeenOptions });
-        return { bytes: wav([1]), voice };
+        return { bytes: spoken(text), voice };
       },
     },
   );
@@ -592,7 +623,7 @@ test("ElevenLabs podcast config reaches the outbound request and stored WAV", as
       init,
       body: JSON.parse(String(init.body)),
     });
-    return new Response(new Uint8Array([1, 0]), { status: 200 });
+    return new Response(speechPcm("", { sampleRate: 24_000 }) as BodyInit, { status: 200 });
   };
 
   try {
@@ -627,9 +658,9 @@ test("ElevenLabs podcast config reaches the outbound request and stored WAV", as
     assert.deepEqual(
       requests.map(({ url }) => url),
       [
-        "https://api.elevenlabs.io/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM?output_format=pcm_16000",
-        "https://api.elevenlabs.io/v1/text-to-speech/AZnzlk1XvdvUeBnXmlld?output_format=pcm_16000",
-        "https://api.elevenlabs.io/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM?output_format=pcm_16000",
+        "https://api.elevenlabs.io/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM?output_format=pcm_24000",
+        "https://api.elevenlabs.io/v1/text-to-speech/AZnzlk1XvdvUeBnXmlld?output_format=pcm_24000",
+        "https://api.elevenlabs.io/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM?output_format=pcm_24000",
       ],
     );
     assert.ok(
@@ -685,7 +716,7 @@ test("ElevenLabs podcast config reaches the outbound request and stored WAV", as
     if (result.content.kind === "podcast") {
       assert.equal(result.content.audio?.provider, "elevenlabs");
       assert.equal(result.content.audio?.voice, "21m00Tcm4TlvDq8ikWAM");
-      assert.equal(result.content.audio?.durationMs, 0);
+      assert.equal(result.content.audio?.durationMs, 3 * (50 + 600) + 2 * 450 + CLOSING_PAUSE_MS);
     }
     const stored = await readResearchGenerationMediaBytes(
       "nova",
@@ -693,7 +724,9 @@ test("ElevenLabs podcast config reaches the outbound request and stored WAV", as
       "podcast.wav",
     );
     assert.equal(new TextDecoder().decode(stored.slice(0, 4)), "RIFF");
-    assert.equal(new DataView(stored.buffer, stored.byteOffset, stored.byteLength).getUint32(40, true), 6);
+    const header = new DataView(stored.buffer, stored.byteOffset, stored.byteLength);
+    assert.equal(header.getUint32(24, true), 24_000, "the file is labelled with the rate that was requested");
+    assert.equal(header.getUint32(40, true), stored.byteLength - 44);
   } finally {
     globalThis.fetch = previousFetch;
     if (previousApiKey === undefined) delete process.env.ELEVENLABS_API_KEY;
@@ -723,7 +756,7 @@ test("an eleven_v3 podcast render completes instead of failing every segment", a
         { status: 400 },
       );
     }
-    return new Response(new Uint8Array([1, 0]), { status: 200 });
+    return new Response(speechPcm("", { sampleRate: 24_000 }) as BodyInit, { status: 200 });
   };
 
   try {

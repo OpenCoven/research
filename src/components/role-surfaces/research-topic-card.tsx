@@ -12,6 +12,7 @@
  * accepts the proposal and hands the draft off to the composer.
  */
 
+import { cleanRunName } from "../../lib/research-run-names.ts";
 import { useState } from "react";
 import type { TopicProposalV1 } from "../../lib/research-protocol/topic-discovery.ts";
 import { ResearchTopicEvidence } from "./research-topic-evidence.tsx";
@@ -67,7 +68,7 @@ export function ResearchTopicCard({
   return (
     <article className="research-topic-card" data-testid="research-topic-card">
       <header className="research-topic-card__head">
-        <h3>{proposal.title}</h3>
+        <h3>{cleanRunName(proposal.title)}</h3>
         <span className="research-topic-card__total" aria-label="Visible score">
           {proposal.scores.visibleTotal.toFixed(2)}
         </span>

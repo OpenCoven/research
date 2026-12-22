@@ -1,5 +1,6 @@
 "use client";
 
+import { cleanRunName } from "../../lib/research-run-names.ts";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Button } from "@opencoven/research-host/components/ui/button";
 import { Icon } from "@opencoven/research-host/lib/icon";
@@ -148,7 +149,7 @@ export function ResearchMissionList({
         >
           <span className="research-mission-row__top">
             <span className={`research-status-dot research-status-dot--${STATUS_TONE[mission.status] ?? "muted"}`} aria-hidden />
-            <strong>{mission.title}</strong>
+            <strong>{cleanRunName(mission.title)}</strong>
           </span>
           <span className="research-mission-row__meta">
             <span>{mission.mode}</span>

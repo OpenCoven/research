@@ -1,5 +1,6 @@
 "use client";
 
+import { cleanRunName } from "../../lib/research-run-names.ts";
 import "../../styles/globals/surface-research-library.css";
 
 /**
@@ -418,8 +419,8 @@ export function ResearchTabLibrary({ research, context, onNavigate }: ResearchTa
       budgetLeft,
     ].filter((segment): segment is string => segment !== null);
     return segments.length > 0
-      ? `${tickerMission.title} — ${segments.join(", ")}`
-      : tickerMission.title;
+      ? `${cleanRunName(tickerMission.title)} — ${segments.join(", ")}`
+      : cleanRunName(tickerMission.title);
   }, [tickerMission]);
 
   return (
@@ -658,7 +659,7 @@ export function ResearchTabLibrary({ research, context, onNavigate }: ResearchTa
                           {when}
                         </time>
                       </div>
-                      <span className="research-library-card__source">{mission.title}</span>
+                      <span className="research-library-card__source">{cleanRunName(mission.title)}</span>
                       <span className="research-library-card__summary">{entrySummary(entry)}</span>
                       {progressPct !== null ? (
                         <div

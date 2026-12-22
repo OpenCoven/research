@@ -352,7 +352,7 @@ assert.match(
 );
 assert.match(
   source,
-  /context=\{[\s\S]*?<p title=\{mission\.intent\}>\{mission\.intent\}<\/p>[\s\S]*?\}/,
+  /context=\{[\s\S]*?<div title=\{mission\.intent\}><MarkdownBlock text=\{mission\.intent\} \/><\/div>[\s\S]*?\}/,
   "mission intent is passed through as authored context with its full title",
 );
 assert.match(

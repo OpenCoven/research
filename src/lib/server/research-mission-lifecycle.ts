@@ -1,3 +1,4 @@
+import { cleanRunName } from "../research-run-names.ts";
 import type {
   CreateResearchMissionInput,
   ResearchMission,
@@ -40,7 +41,7 @@ export type ResearchFlowStartResult = {
 function missionTitle(input: CreateResearchMissionInput): string {
   const explicit = input.title?.trim();
   if (explicit) return explicit;
-  const intent = input.intent.trim().replace(/\s+/g, " ");
+  const intent = cleanRunName(input.intent);
   return intent.length <= 80 ? intent : `${intent.slice(0, 77)}…`;
 }
 

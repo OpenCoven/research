@@ -1,5 +1,6 @@
 "use client";
 
+import { cleanRunName } from "../../lib/research-run-names.ts";
 import { type ReactNode, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Modal } from "@opencoven/research-host/components/ui/modal";
@@ -124,13 +125,13 @@ export function ResearchArtifactActions({ mission, artifact, busy, onPublish, ti
     const file = await loadFile();
     if (!file) return;
     if (file.content === null) {
-      const message = `${artifact.title} has not been written yet.`;
+      const message = `${cleanRunName(artifact.title)} has not been written yet.`;
       setError(message);
       announce(message);
       return;
     }
     downloadTextFile(file.fileName, file.content);
-    announce(`${artifact.title} downloaded.`);
+    announce(`${cleanRunName(artifact.title)} downloaded.`);
   };
 
   const disabled = Boolean(busy) || pending;
@@ -152,9 +153,9 @@ export function ResearchArtifactActions({ mission, artifact, busy, onPublish, ti
           onClick={view}
           disabled={Boolean(busy)}
           aria-busy={pending}
-          aria-label={`View ${artifact.title}`}
+          aria-label={`View ${cleanRunName(artifact.title)}`}
         >
-          {titleEntry ? artifact.title : <><Icon name="ph:file-text" width={14} height={14} aria-hidden /> View</>}
+          {titleEntry ? cleanRunName(artifact.title) : <><Icon name="ph:file-text" width={14} height={14} aria-hidden /> View</>}
         </button>
   );
 
@@ -169,7 +170,7 @@ export function ResearchArtifactActions({ mission, artifact, busy, onPublish, ti
           onClick={download}
           disabled={Boolean(busy)}
           aria-busy={pending}
-          aria-label={`Download ${artifact.title}`}
+          aria-label={`Download ${cleanRunName(artifact.title)}`}
         >
           <Icon name="ph:download-simple" width={14} height={14} aria-hidden />
           Download
@@ -179,7 +180,7 @@ export function ResearchArtifactActions({ mission, artifact, busy, onPublish, ti
             type="button"
             className="research-desk-artifact__open focus-ring"
             onClick={openInGrimoire}
-            aria-label={`Open ${artifact.title} in the Grimoire`}
+            aria-label={`Open ${cleanRunName(artifact.title)} in the Grimoire`}
           >
             <Icon name="ph:arrow-square-out" width={14} height={14} aria-hidden />
             Grimoire
@@ -191,7 +192,7 @@ export function ResearchArtifactActions({ mission, artifact, busy, onPublish, ti
             className="research-desk-artifact__open focus-ring"
             onClick={() => onPublish?.(artifact.key)}
             disabled={disabled}
-            aria-label={`Publish ${artifact.title} to the Grimoire`}
+            aria-label={`Publish ${cleanRunName(artifact.title)} to the Grimoire`}
           >
             <Icon name="ph:book-bookmark" width={14} height={14} aria-hidden />
             Publish
@@ -205,7 +206,7 @@ export function ResearchArtifactActions({ mission, artifact, busy, onPublish, ti
       <Modal
         open={viewerOpen}
         onClose={closeViewer}
-        breadcrumb={["Research", viewing?.fileName ?? artifact.title]}
+        breadcrumb={["Research", viewing?.fileName ?? cleanRunName(artifact.title)]}
         wide
       >
         {viewing?.content === null || viewing?.content === undefined ? (
