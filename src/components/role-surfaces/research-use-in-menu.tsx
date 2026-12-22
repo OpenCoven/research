@@ -30,6 +30,7 @@ function afterPaint(run: () => void): () => void {
  * (aria-disabled), so its "Already in this run" is heard, not skipped.
  */
 export function ResearchUseInMenu({
+  linkTitle,
   runs,
   usedIn,
   onUse,
@@ -37,6 +38,8 @@ export function ResearchUseInMenu({
   size = "xs",
   variant = "secondary",
 }: {
+  /** The link this button is for, so a list of them can be told apart by ear. */
+  linkTitle: string;
   runs: readonly RunChoice[];
   /** Ids of the runs that already have this link as a source. */
   usedIn: ReadonlySet<string>;
@@ -107,6 +110,8 @@ export function ResearchUseInMenu({
         size={size}
         variant={variant}
         leadingIcon="ph:plus"
+        // Starts with the visible words, so voice control still finds it.
+        aria-label={`Use in… “${linkTitle}”`}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
@@ -116,45 +121,48 @@ export function ResearchUseInMenu({
       >
         Use in…
       </Button>
-      <Popover
-        open={open}
-        onOpenChange={(next) => (next ? setOpen(true) : close())}
-        anchorRef={anchorRef}
-        ariaLabel="Use in a run"
-        placement="bottom-end"
-      >
-        <div
-          ref={listRef}
-          id={listId}
-          className="research-res-use-in"
-          role="group"
-          aria-label="Runs"
-          aria-busy={busy || undefined}
-          onKeyDown={moveFocus}
+      {/* Mounted only while open: a full desk has hundreds of cards (cave#7174). */}
+      {open ? (
+        <Popover
+          open
+          onOpenChange={(next) => (next ? setOpen(true) : close())}
+          anchorRef={anchorRef}
+          ariaLabel={`Use “${linkTitle}” in a run`}
+          placement="bottom-end"
         >
-          <p className="research-res-use-in__title" aria-hidden>Use in</p>
-          {runs.map((run) => {
-            const used = usedIn.has(run.id);
-            return (
-              <button
-                key={run.id}
-                type="button"
-                className="research-res-use-in__run focus-ring"
-                aria-disabled={used || busy || undefined}
-                onClick={() => choose(run.id)}
-              >
-                <span className="research-res-use-in__name">{run.label}</span>
-                {used ? (
-                  <span className="research-res-use-in__state">
-                    <Icon name="ph:check" width={12} height={12} aria-hidden />
-                    Already in this run
-                  </span>
-                ) : null}
-              </button>
-            );
-          })}
-        </div>
-      </Popover>
+          <div
+            ref={listRef}
+            id={listId}
+            className="research-res-use-in"
+            role="group"
+            aria-label="Runs"
+            aria-busy={busy || undefined}
+            onKeyDown={moveFocus}
+          >
+            <p className="research-res-use-in__title" aria-hidden>Use in</p>
+            {runs.map((run) => {
+              const used = usedIn.has(run.id);
+              return (
+                <button
+                  key={run.id}
+                  type="button"
+                  className="research-res-use-in__run focus-ring"
+                  aria-disabled={used || busy || undefined}
+                  onClick={() => choose(run.id)}
+                >
+                  <span className="research-res-use-in__name">{run.label}</span>
+                  {used ? (
+                    <span className="research-res-use-in__state">
+                      <Icon name="ph:check" width={12} height={12} aria-hidden />
+                      Already in this run
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </Popover>
+      ) : null}
     </>
   );
 }

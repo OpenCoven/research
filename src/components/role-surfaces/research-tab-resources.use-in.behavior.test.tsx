@@ -15,6 +15,7 @@ vi.mock("@opencoven/research-host/components/message-bubble", () => ({
 vi.mock("@opencoven/research-host/components/ui/popover", () => ({
   Popover: ({ open, children }) => open ? children : null,
 }));
+import { Popover } from "@opencoven/research-host/components/ui/popover";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -540,3 +541,109 @@ test("the open link lists the runs using it by their clean names", async () => {
   expect(textOf(chips)).not.toMatch(/##/);
 });
 
+
+// cave#7174: the four follow-ups to Use in.
+const announced = () => renderer.root
+  .findAll((node) => typeof node.type === "string" && (node.props["aria-live"] || node.props.role === "status" || node.props.role === "alert"))
+  .map((node) => textOf(node)).join(" | ");
+const cardTriggers = () => renderer.root
+  .findAll((node) => node.type === "button" && node.props["data-use-in-for"]);
+
+test("each card's Use in… button names its link for a screen reader", async () => {
+  await mount({
+    missions: [mission("mission_a", "Vector database survey")],
+    links: [existing, summary("saved_1", "https://a.example/one", "Qdrant guide")],
+    post: () => ({ added: [], duplicates: [] }),
+  });
+  const names = cardTriggers().map((node) => node.props["aria-label"]);
+  expect(new Set(names)).toEqual(new Set(["Use in… “Other source”", "Use in… “Qdrant guide”"]));
+  // The spoken name starts with the words on the button, so voice control finds it.
+  for (const node of cardTriggers()) expect(node.props["aria-label"].startsWith(textOf(node).trim())).toBe(true);
+  await act(async () => { cardTriggers()[0].props.onClick(); });
+  expect(renderer.root.findByType(Popover).props.ariaLabel).toBe(`Use “${names[0].slice(9, -1)}” in a run`);
+});
+
+const failedArticle = { url: "https://x.com/writer/status/1900000000000000001", code: "timeout", message: "The article took too long to load.", retryable: true };
+
+test("a failed X Article beside an already-saved link is a partial success, and is announced", async () => {
+  const { calls } = await mount({
+    missions: [mission("mission_a", "Vector database survey")],
+    post: () => ({ added: [], duplicates: ["https://example.com/other"], failed: [failedArticle] }),
+  });
+  await openAdd();
+  await act(async () => { useIn().props.onChange("mission_a"); });
+  await paste(`https://example.com/other ${failedArticle.url}`);
+  await submit();
+
+  expect(calls.map((call) => call.body.source?.url)).toEqual(["https://example.com/other"]);
+  expect(status()).toBe(
+    "1 link was already saved · 1 X Article couldn’t be saved. Added 1 link to “Vector database survey”.",
+  );
+  const line = renderer.root.find((node) => node.type === "p" && node.props.className === "research-res__save-status");
+  expect(line.props.role).toBe("status");
+  const failures = renderer.root.find((node) => node.type === "ul" && node.props.className === "research-res__save-failures");
+  expect(textOf(failures)).toBe(`${failedArticle.url}: ${failedArticle.message} Try again.`);
+  expect(textOf(failures)).not.toMatch(/example\.com/);
+  // Only the failed link stays in the box, and both halves are announced.
+  expect(intakeValue()).toBe(failedArticle.url);
+  expect(announced()).toMatch(/Added 1 link to “Vector database survey”/);
+  expect(announced()).toMatch(/took too long to load/);
+});
+
+test("the result is still announced when a link fails to save and another can't join the run", async () => {
+  await mount({
+    missions: [mission("mission_a", "Vector database survey")],
+    post: () => ({ added: [], duplicates: ["https://example.com/other"], failed: [failedArticle] }),
+    acts: () => ({ ok: false, error: "No room." }),
+  });
+  await openAdd();
+  await act(async () => { useIn().props.onChange("mission_a"); });
+  await paste(`https://example.com/other ${failedArticle.url}`);
+  await submit();
+  const line = renderer.root.find((node) => node.type === "p" && node.props.className === "research-res__save-status");
+  expect(line.props.role).toBe("alert");
+  expect(status()).toMatch(/Couldn’t add https:\/\/example\.com\/other: No room\./);
+});
+
+test("an X Article that fails on its own is still a failure", async () => {
+  await mount({
+    missions: [mission("mission_a", "Vector database survey")],
+    post: () => ({ added: [], duplicates: [], failed: [failedArticle] }),
+  });
+  await openAdd();
+  await act(async () => { useIn().props.onChange("mission_a"); });
+  await paste(failedArticle.url);
+  await submit();
+  expect(status()).toBe("Couldn’t save 1 X Article.");
+  // The detailed list does the announcing here, so nothing is read twice.
+  expect(announced()).toMatch(/took too long to load/);
+  expect(intakeValue()).toBe(failedArticle.url);
+});
+
+test("no Use in… list is mounted until its card opens one, on a desk of 800 links", async () => {
+  await mount({
+    missions: [mission("mission_a", "Vector database survey")],
+    links: Array.from({ length: 800 }, (_, i) => summary(`saved_${i}`, `https://a.example/${i}`, `Link ${i}`)),
+    post: () => ({ added: [], duplicates: [] }),
+  });
+  const lists = () => renderer.root.findAllByType(Popover).length;
+  expect(cardTriggers()).toHaveLength(800);
+  console.info(`Use in lists mounted for 800 cards, all closed: ${lists()}`);
+  expect(lists()).toBe(0);
+  await act(async () => { cardTriggers()[3].props.onClick(); });
+  expect(lists()).toBe(1);
+  await act(async () => { cardTriggers()[3].props.onClick(); });
+  expect(lists()).toBe(0);
+});
+
+test("the Add panel's Use in picker says what is chosen", async () => {
+  await mount({ missions: [mission("mission_a", "Vector database survey")], post: () => ({ added: [], duplicates: [] }) });
+  await openAdd();
+  const spoken = () => {
+    const id = useIn().props["aria-describedby"];
+    return id ? textOf(renderer.root.find((node) => typeof node.type === "string" && node.props.id === id)) : "";
+  };
+  expect(spoken()).toBe("Just save for now");
+  await act(async () => { useIn().props.onChange("mission_a"); });
+  expect(spoken()).toBe("Vector database survey");
+});

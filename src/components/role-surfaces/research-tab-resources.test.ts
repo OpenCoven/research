@@ -283,8 +283,8 @@ test("batch save feedback speaks of links and keeps a duplicate-only draft unles
   // Save stays busy through the run attaches, not just the save (cave#7169).
   assert.match(source, /const submittedDraft = draft;[\s\S]{0,600}const result = await save\(submittedDraft\)/);
   assert.match(source, /const totalSaveFailure = !result\.ok \|\| \(/);
-  assert.match(source, /const alert = totalSaveFailure \|\| failedUrls\.length > 0;/);
-  assert.match(source, /if \(!alert\) announce\(message, "polite"\);/);
+  assert.match(source, /const alert = \(totalSaveFailure && !partial\) \|\| failedUrls\.length > 0;/);
+  assert.match(source, /if \(!alert\) announce\(\[message, \.\.\.result\.failed\.map\(saveFailureText\)\]\.join\(" "\), "polite"\);/);
   assert.doesNotMatch(source, /announce\(message, totalSaveFailure \? "assertive" : "polite"\)/);
   assert.match(source, /No links found\. Paste full http:\/\/ or https:\/\/ URLs\./);
   assert.match(source, /All \$\{result\.duplicates\}[\s\S]{0,160}already saved/);
@@ -296,8 +296,8 @@ test("batch save feedback speaks of links and keeps a duplicate-only draft unles
   );
   assert.match(
     source,
-    /role=\{\s*saveFeedbackTone === "status"\s*\?\s*"status"\s*:\s*saveFailures\.length === 0\s*\?\s*"alert"\s*:\s*undefined\s*\}/,
-    "the aggregate status line stays polite for success/partial and flips to alert only when no detailed failures render",
+    /role=\{\s*saveFeedbackTone === "status"\s*\?\s*"status"\s*:\s*saveFailures\.length === 0 \|\| useInFailed\s*\?\s*"alert"\s*:\s*undefined\s*\}/,
+    "the aggregate status line stays polite for success/partial and flips to alert when no detailed failures render, or when only it names a link that couldn't join the run",
   );
   assert.match(
     source,

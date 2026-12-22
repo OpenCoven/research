@@ -173,6 +173,10 @@ function useInSummary(label: string, added: number, there: number, failedUrls: r
   return sentences.join(" ");
 }
 
+function saveFailureText(failure: XArticleIngestFailure): string {
+  return `${failure.url}: ${failure.message}${failure.retryable ? " Try again." : ""}`;
+}
+
 type CardNote = { linkId: string; text: string; tone: "status" | "alert" };
 
 type AttachableLink = Pick<SavedLinkSummary, "url" | "title"> & {
@@ -210,6 +214,9 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
   const [focusLinkId, setFocusLinkId] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
   const [saveFailures, setSaveFailures] = useState<XArticleIngestFailure[]>([]);
+  // A link that couldn't join its run is named only in the result line, so that
+  // line has to be announced even when the list of failed saves is too.
+  const [useInFailed, setUseInFailed] = useState(false);
   const [saveFeedbackTone, setSaveFeedbackTone] = useState<SaveFeedbackTone>("status");
   const [openId, setOpenId] = useState<string | null>(null);
   // The paper viewer is opt-in: mounting it pulls the pdfjs-dist chunk and
@@ -510,6 +517,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
     // found already saved is added to that run, one at a time, skipping any
     // the run already has. The Desk's selected run is never consulted.
     let usedAny = false;
+    let useInNote = "";
     const failedUrls: string[] = [];
     const run = useInRun
       ? research.missions.find((mission) => mission.id === useInRun.id) ?? null
@@ -543,11 +551,23 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
         }
       }
       usedAny = added > 0 || there > 0;
-      const note = useInSummary(useInRun.label, added, there, failedUrls, reason);
-      if (note) message = `${message} ${note}`;
+      useInNote = useInSummary(useInRun.label, added, there, failedUrls, reason);
+      if (useInNote) message = `${message} ${useInNote}`;
     }
-    const alert = totalSaveFailure || failedUrls.length > 0;
+    // An already-saved link that is now in the run is a result, so a failed
+    // X Article beside it makes the batch partial, not a failure (cave#7174).
+    const partial = result.ok && result.added === 0 && result.failed.length > 0 && usedAny;
+    if (partial) {
+      message = [
+        result.duplicates > 0
+          ? `${linkCount(result.duplicates)} ${result.duplicates === 1 ? "was" : "were"} already saved`
+          : null,
+        `${result.failed.length} ${result.failed.length === 1 ? "X Article" : "X Articles"} couldn’t be saved`,
+      ].filter(Boolean).join(" · ") + `. ${useInNote}`;
+    }
+    const alert = (totalSaveFailure && !partial) || failedUrls.length > 0;
     setSaveFeedbackTone(alert ? "alert" : "status");
+    setUseInFailed(failedUrls.length > 0);
 
     if (result.ok && (result.added > 0 || usedAny)) {
       const remaining = [...new Set([
@@ -558,7 +578,9 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
       ])];
       setDraft((current) => current === submittedDraft ? remaining.join("\n") : current);
     }
-    if (!alert) announce(message, "polite");
+    // The list of failures isn't a live region when the batch is otherwise
+    // fine, so what failed is said along with what worked.
+    if (!alert) announce([message, ...result.failed.map(saveFailureText)].join(" "), "polite");
     setSaveStatus(message);
   };
 
@@ -807,6 +829,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
     <ResearchUseInMenu
       runs={runs}
       usedIn={usedInFor(openLink)}
+      linkTitle={openLink.title}
       onUse={(runId) => useLinkIn(openLink, runId)}
       size="sm"
       variant="primary"
@@ -906,6 +929,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
                 <StandardSelect<string>
                   id="research-resource-use-in"
                   label="Use in"
+                  aria-describedby="research-resource-use-in-choice"
                   className="research-res__use-in-select focus-ring"
                   value={useInId}
                   onChange={setUseInId}
@@ -914,6 +938,11 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
                     ...runs.map((run) => ({ value: run.id, label: run.label })),
                   ]}
                 />
+                {/* The picker's name is "Use in"; this lets a screen reader say
+                    the choice too. */}
+                <span id="research-resource-use-in-choice" hidden>
+                  {useInRun?.label ?? "Just save for now"}
+                </span>
               </div>
             ) : null}
             <Button
@@ -939,7 +968,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
       {saveStatus ? (
         <p
           className="research-res__save-status"
-          role={saveFeedbackTone === "status" ? "status" : saveFailures.length === 0 ? "alert" : undefined}
+          role={saveFeedbackTone === "status" ? "status" : saveFailures.length === 0 || useInFailed ? "alert" : undefined}
         >
           {saveStatus}
         </p>
@@ -948,7 +977,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
         <ul className="research-res__save-failures" role={saveFeedbackTone === "alert" ? "alert" : undefined}>
           {saveFailures.map((failure) => (
             <li key={`${failure.url}-${failure.code}`}>
-              {failure.url}: {failure.message}{failure.retryable ? " Try again." : ""}
+              {saveFailureText(failure)}
             </li>
           ))}
         </ul>
@@ -1314,6 +1343,7 @@ export function ResearchTabResources({ research, context, onNavigate }: Research
                         <ResearchUseInMenu
                           runs={runs}
                           usedIn={usedInFor(link)}
+                          linkTitle={link.title}
                           onUse={(runId) => useLinkIn(link, runId, true)}
                           focusId={link.id}
                         />
