@@ -21,6 +21,7 @@
  * session for /chat to open.
  */
 
+import { cleanRunName } from "../../lib/research-run-names.ts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@opencoven/research-host/components/ui/button";
 import { useAnnouncer } from "@opencoven/research-host/components/ui/live-region";
@@ -593,7 +594,7 @@ export function ResearchMissionComposer({
         return;
       }
       if (result.mission.status !== "failed") setBoundedIntent("");
-      announce(`${result.mission.title}. Run status: ${result.mission.status}.`);
+      announce(`${cleanRunName(result.mission.title)}. Run status: ${result.mission.status}.`);
     } catch {
       setError("Research could not start. Check the runtime and try again.");
       announce("Research could not start.");

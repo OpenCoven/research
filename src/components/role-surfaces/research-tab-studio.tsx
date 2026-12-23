@@ -1,5 +1,6 @@
 "use client";
 
+import { cleanRunName } from "../../lib/research-run-names.ts";
 import "../../styles/globals/surface-research-studio.css";
 
 /**
@@ -115,10 +116,10 @@ function ResearchStudioBody({ research, context, onNavigate }: ResearchTabProps)
   const [mediaStyle, setMediaStyle] = useState<ResearchPodcastStyle>("breakdown");
   const [mediaLength, setMediaLength] =
     useState<ResearchMediaLength>("standard");
-  // ElevenLabs podcast delivery direction. Defaults reproduce the previous
-  // undirected render exactly: neutral preset, pipeline default model, no seed.
+  // ElevenLabs podcast delivery direction. Conversational is the default
+  // because the neutral baseline flattens over a long episode.
   const [mediaDelivery, setMediaDelivery] =
-    useState<ElevenLabsDeliveryPresetId>("neutral");
+    useState<ElevenLabsDeliveryPresetId>("conversational");
   const [mediaModel, setMediaModel] = useState("");
   const [mediaSeed, setMediaSeed] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
@@ -375,7 +376,7 @@ function ResearchStudioBody({ research, context, onNavigate }: ResearchTabProps)
     () =>
       research.missions
         .filter(missionHasMarkdownArtifact)
-        .map((mission) => ({ id: mission.id, title: mission.title })),
+        .map((mission) => ({ id: mission.id, title: cleanRunName(mission.title) })),
     [research.missions],
   );
   const effectiveSourceId =
@@ -701,7 +702,7 @@ function ResearchStudioBody({ research, context, onNavigate }: ResearchTabProps)
       </div>
 
       {sourceArtifact && sourceMission && (
-        <p className="research-studio__provenance">Source artifact · {sourceArtifact.title}
+        <p className="research-studio__provenance">Source artifact · {cleanRunName(sourceArtifact.title)}
           <button type="button" className="research-studio-act focus-ring" onClick={() => onNavigate("desk", { missionId: sourceMission.id })}>View run</button>
         </p>
       )}

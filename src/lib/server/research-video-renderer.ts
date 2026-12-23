@@ -9,16 +9,27 @@ import type {
   ResearchMediaProvider,
 } from "@opencoven/research-host/lib/research-generations";
 import { LOCAL_TTS_MAX_CHARS } from "@opencoven/research-host/lib/voice/local-tts";
+import { DEFAULT_ELEVENLABS_PODCAST_MODEL_ID } from "@opencoven/research-host/lib/voice/elevenlabs-shared";
 import type { ResearchMediaJobContext } from "./research-media-job-contract.ts";
 import { RESEARCH_AUDIO_MAX_BYTES } from "./research-media-store.ts";
 import {
   concatPcmWav,
   pcmWavDurationMs,
   synthesizeResearchPodcastSegment,
+  trimPcmWavSilence,
 } from "./research-podcast-pipeline.ts";
+import {
+  assertFinishedNarration,
+  CLOSING_PAUSE_MS,
+  speakChecked,
+  TURN_PAUSE_MS,
+  turnsMissingWords,
+} from "./research-speech-quality.ts";
 
 const VIDEO_WIDTH = 1_280;
 const VIDEO_HEIGHT = 720;
+/** Encoders round to whole frames, so lengths may differ by a few. */
+const VIDEO_LENGTH_SLACK_MS = 200;
 const COMMAND_OUTPUT_MAX_BYTES = 256 * 1024;
 
 /**
@@ -68,11 +79,20 @@ function wrap(value: string, maxChars: number): string[] {
   return lines.length > 0 ? lines : [""];
 }
 
+/** At most `maxLines` lines; shortened text ends with an ellipsis. */
+function wrapTo(value: string, maxChars: number, maxLines: number): string[] {
+  const lines = wrap(value, maxChars);
+  if (lines.length <= maxLines) return lines;
+  const kept = lines.slice(0, maxLines);
+  kept[maxLines - 1] = `${kept[maxLines - 1].replace(/[\s.,;:–—-]+$/u, "")}…`;
+  return kept;
+}
+
 export function storyboardSceneToSvg(
   scene: ResearchGenerationStoryboardScene,
   palette: ResearchVideoRenderPalette = COVEN_VIDEO_RENDER_PALETTE,
 ): string {
-  const titleLines = wrap(scene.title, 34).slice(0, 3);
+  const titleLines = wrapTo(scene.title, 34, 3);
   const titleMarkup = titleLines
     .map(
       (line, index) =>
@@ -82,7 +102,7 @@ export function storyboardSceneToSvg(
   const bulletMarkup = scene.bullets
     .slice(0, 5)
     .flatMap((bullet, index) => {
-      const lines = wrap(bullet, 64).slice(0, 2);
+      const lines = wrapTo(bullet, 64, 2);
       return lines.map(
         (line, lineIndex) =>
           `<text x="${144 + (lineIndex === 0 ? 0 : 30)}" y="${
@@ -418,6 +438,7 @@ export async function renderResearchVideoSequence(
   let cumulativeDurationMs = 0;
 
   await input.reportStage("scripting");
+  const lastScene = input.scenes.length - 1;
   for (const [index, scene] of input.scenes.entries()) {
     if (input.signal.aborted) throw abortError("video render");
     if (
@@ -429,19 +450,31 @@ export async function renderResearchVideoSequence(
       );
     }
     await input.reportStage("synthesizing");
-    const synthesized = await synthesize(
+    const synthesized = await speakChecked(
       scene.narration,
-      input.provider,
-      input.voice,
-      input.signal,
-    );
+      async () => {
+        const spoken = await synthesize(scene.narration, input.provider, input.voice, input.signal, {
+          model: DEFAULT_ELEVENLABS_PODCAST_MODEL_ID,
+          previousText: input.scenes[index - 1]?.narration,
+          nextText: input.scenes[index + 1]?.narration,
+        });
+        if (cumulativeAudioBytes + spoken.bytes.byteLength > RESEARCH_AUDIO_MAX_BYTES) {
+          throw new Error("video narration exceeds the audio size limit");
+        }
+        if (cumulativeDurationMs + pcmWavDurationMs(spoken.bytes) > input.maxDurationMs) {
+          throw new Error("video narration exceeds its duration cap");
+        }
+        return spoken;
+      },
+      { local: input.provider === "local", trim: trimPcmWavSilence, pauseMs: index === lastScene ? CLOSING_PAUSE_MS : TURN_PAUSE_MS },
+    ).catch((error: unknown) => {
+      if (input.signal.aborted) throw error;
+      throw new Error(`video scene ${index + 1} failed: ${error instanceof Error ? error.message : String(error)}`);
+    });
     if (synthesized.voice !== input.voice) {
       throw new Error("selected video voice changed during synthesis");
     }
     cumulativeAudioBytes += synthesized.bytes.byteLength;
-    if (cumulativeAudioBytes > RESEARCH_AUDIO_MAX_BYTES) {
-      throw new Error("video narration exceeds the audio size limit");
-    }
     const durationMs = pcmWavDurationMs(synthesized.bytes);
     cumulativeDurationMs += durationMs;
     if (cumulativeDurationMs > input.maxDurationMs) {
@@ -459,7 +492,16 @@ export async function renderResearchVideoSequence(
     );
   }
 
+  const [rushed] = turnsMissingWords(
+    input.scenes.map(({ narration }, index) => ({ text: narration, bytes: audioChunks[index] })),
+  );
+  if (rushed !== undefined) {
+    throw new Error(
+      `video scene ${rushed + 1} failed: quality check failed: words are missing from the reading. Render it again or choose another voice.`,
+    );
+  }
   const audioBytes = concatPcmWav(audioChunks);
+  assertFinishedNarration(audioBytes);
   const audioPath = path.join(input.workDir, "voiceover.wav");
   const manifestPath = path.join(input.workDir, "slides.txt");
   await writeFile(audioPath, audioBytes);
@@ -500,7 +542,6 @@ export async function renderResearchVideoSequence(
     "128k",
     "-movflags",
     "+faststart",
-    "-shortest",
     input.outputPath,
   ];
   await runFfmpeg(ffmpegArgs, input.workDir, input.signal);
@@ -509,7 +550,11 @@ export async function renderResearchVideoSequence(
     input.workDir,
     input.signal,
   );
-  const durationMs = validateResearchVideoProbe(probe, input.maxDurationMs);
+  const durationMs = validateResearchVideoProbe(probe, input.maxDurationMs + VIDEO_LENGTH_SLACK_MS);
+  // The closing pause may lose a frame to encoding; a word may not.
+  if (durationMs < cumulativeDurationMs - VIDEO_LENGTH_SLACK_MS) {
+    throw new Error("Quality check failed: the video ends before the narration does. Render it again.");
+  }
   return {
     durationMs,
     provider: input.provider,

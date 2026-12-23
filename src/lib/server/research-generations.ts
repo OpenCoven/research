@@ -19,6 +19,7 @@
  * directions are forwarded, not interpreted.
  */
 
+import { cleanRunName } from "../research-run-names.ts";
 import { randomUUID } from "node:crypto";
 import {
   copyFile,
@@ -981,7 +982,7 @@ function speakable(fragment: string): string {
  * prefixes, cut instruction tails, and drop trailing punctuation/ellipses.
  */
 function spokenTitle(missionTitle: string): string {
-  let title = normalizeSpokenGlyphs(missionTitle);
+  let title = normalizeSpokenGlyphs(cleanRunName(missionTitle));
   title = title.replace(
     /^research(?:\s+(?:and\s+compare|prompt|brief|mission|task))?\s*[:\-–—]\s*/i,
     "",
@@ -1050,6 +1051,17 @@ function mediaNarrationUnits(source: GenerationDraftSource): string[] {
   });
 }
 
+/**
+ * How an episode ends. A draft that reached its length limit says there is
+ * more, so it closes instead of stopping mid-topic.
+ */
+const signOff = (complete: boolean): string =>
+  complete
+    ? "And that's everything from this one. Thanks for listening."
+    : "That's all we have time for today. The rest is in the full report. Thanks for listening.";
+/** Room kept in every draft's budget for the longer sign-off. */
+const SIGN_OFF_RESERVE = signOff(false).length;
+
 /** Drafts a reviewable, extractive host script before any audio is rendered. */
 export function draftPodcastContent(
   source: GenerationDraftSource,
@@ -1070,11 +1082,17 @@ export function draftPodcastContent(
       ),
     );
     const script: ResearchGenerationScriptSegment[] = [];
-    let used = 0;
+    let used = SIGN_OFF_RESERVE;
     for (const [index, text] of candidates.entries()) {
       if (used + text.length > budget) break;
       script.push({ id: `segment-${index + 1}`, text });
       used += text.length;
+    }
+    if (script.length > 0) {
+      script.push({
+        id: `segment-${script.length + 1}`,
+        text: signOff(script.length === candidates.length),
+      });
     }
     return { kind: "podcast", script };
   }
@@ -1373,12 +1391,13 @@ function draftDialogueScript(
   template: DialogueTemplate,
 ): ResearchGenerationScriptSegment[] {
   const turns: { text: string; speaker: ResearchPodcastSpeaker }[] = [];
-  let used = 0;
+  let used = SIGN_OFF_RESERVE;
+  let complete = false;
   const push = (text: string, speaker: ResearchPodcastSpeaker) => {
     turns.push({ text, speaker });
     used += text.length;
   };
-  if (units.length === 0 || template.opening.length > template.budget) {
+  if (units.length === 0 || used + template.opening.length > template.budget) {
     return [];
   }
   // The episode's single challenge lands on the first contested real section;
@@ -1400,7 +1419,8 @@ function draftDialogueScript(
   let alternate: ResearchPodcastSpeaker = "guest";
   let section = 0;
   let interjections = 0;
-  outer: for (const unit of units) {
+  outer: {
+  for (const unit of units) {
     const chunks = cadenceSafeSpokenTurns(unit.details);
     if (chunks.length === 0) continue;
     if (unit.title !== null) {
@@ -1414,7 +1434,7 @@ function draftDialogueScript(
           : template.framing(heading, section));
       // Never leave an orphan host question: the framing line only enters
       // when at least its first findings chunk also fits the budget.
-      if (used + framing.length + chunks[0].length > template.budget) break;
+      if (used + framing.length + chunks[0].length > template.budget) break outer;
       push(framing, "host");
       let guestTurnsInSection = 0;
       for (const chunk of chunks) {
@@ -1453,14 +1473,21 @@ function draftDialogueScript(
       }
     }
   }
+  complete = true;
+  }
   // An opening with nothing to deliver is not a podcast.
   if (turns.length < 2) return [];
+  push(signOff(complete), "host");
   return turns.map((turn, index) => ({
     id: `segment-${index + 1}`,
     text: turn.text,
     speaker: turn.speaker,
   }));
 }
+
+/** Reads a scene as sentences, with the glyphs a voice would mangle spelled out. */
+const sceneNarration = (title: string, bullets: readonly string[]): string =>
+  [title, ...bullets].map(speakable).filter(Boolean).join(" ");
 
 function storyboardSceneFromSection(
   section: MarkdownSection,
@@ -1475,7 +1502,7 @@ function storyboardSceneFromSection(
     id: `scene-${index}`,
     title: section.title,
     bullets,
-    narration: [section.title, ...bullets].join(". "),
+    narration: sceneNarration(section.title, bullets),
   };
 }
 
@@ -1491,7 +1518,7 @@ function shortVideoStoryboardSceneFromSection(
       : []).slice(0, MAX_SLIDE_BULLETS);
   const bullets: string[] = [];
   for (const bullet of availableBullets) {
-    const narration = [section.title, ...bullets, bullet].join(". ");
+    const narration = sceneNarration(section.title, [...bullets, bullet]);
     if (narration.length > maxNarrationCharacters) break;
     bullets.push(bullet);
   }
@@ -1500,7 +1527,7 @@ function shortVideoStoryboardSceneFromSection(
     id: `scene-${index}`,
     title: section.title,
     bullets,
-    narration: [section.title, ...bullets].join(". "),
+    narration: sceneNarration(section.title, bullets),
   };
 }
 

@@ -10,7 +10,7 @@ import type {
   ResearchArtifactRef,
   ResearchMission,
 } from "@opencoven/research-host/lib/research-missions";
-import { RESEARCH_THREAD_POST_MAX_CHARS } from "@opencoven/research-host/lib/research-generations";
+import { RESEARCH_MEDIA_LENGTH_LIMITS, RESEARCH_THREAD_POST_MAX_CHARS } from "@opencoven/research-host/lib/research-generations";
 
 const tmp = await mkdtemp(path.join(tmpdir(), "cave-research-generations-"));
 const originalGenerationsDir = process.env.COVEN_RESEARCH_GENERATIONS_DIR;
@@ -1217,11 +1217,46 @@ test("recap segments read one breath unit at a time instead of one run-on sectio
       `recap segments respect the breath-unit target (${segment.text.length} chars)`,
     );
   }
+  assert.match(content.script.at(-1)!.text, /Thanks for listening\.$/, "the recap closes instead of stopping");
   assert.equal(
-    normalizeClaims(content.script.map((segment) => segment.text).join(" ")),
+    normalizeClaims(content.script.slice(0, -1).map((segment) => segment.text).join(" ")),
     normalizeClaims(["Gating mechanisms.", ...bullets].join(" ")),
     "the heading and every claim survive verbatim across the recap segments",
   );
+});
+
+test("a title copied from a markdown prompt is never read with its marks", () => {
+  const content = draftPodcastContent({
+    mission: { ...mission, title: "## Deep Research Prompt: **Local** speech engines" },
+    artifact: { key: "findings", title: "Findings" },
+    markdown: FINDINGS_MD,
+  }, "standard");
+  assert.ok(content.kind === "podcast");
+  assert.doesNotMatch(content.script[0].text, /[#*]/);
+  assert.match(content.script[0].text, /Local speech engines/);
+});
+
+test("every episode closes, and says so when it ran out of room", () => {
+  const section = (index: number) =>
+    [`## Finding ${index}`, "", `- Evidence ${index} held across every replication run this quarter, with no exceptions recorded.`, ""];
+  const draft = (sections: number, style: "breakdown" | "debate" | "interview" | "recap") => {
+    const content = draftPodcastContent({
+      mission,
+      artifact: { key: "findings", title: "Findings" },
+      markdown: ["# Findings", "", ...Array.from({ length: sections }, (_, i) => section(i + 1)).flat()].join("\n"),
+    }, "brief", style);
+    assert.ok(content.kind === "podcast");
+    return content.script;
+  };
+  for (const style of ["breakdown", "debate", "interview", "recap"] as const) {
+    assert.match(draft(2, style).at(-1)!.text, /everything from this one\. Thanks for listening\.$/, style);
+    const long = draft(60, style);
+    assert.match(long.at(-1)!.text, /rest is in the full report\. Thanks for listening\.$/, style);
+    assert.ok(
+      long.reduce((total, turn) => total + turn.text.length, 0) <= RESEARCH_MEDIA_LENGTH_LIMITS.podcast.brief.maxCharacters,
+      `${style} stays inside its length with the sign-off`,
+    );
+  }
 });
 
 test("podcast openings speak a cleaned mission title — no trailing '.…' garbage", () => {
@@ -1297,7 +1332,7 @@ test("video storyboard drafter maps headings, bullets, and narration without inv
       "200K-token synthesis threshold",
       "fifth bullet caps at four",
     ],
-    narration: "Key numbers. 4–9× cost advantage at matched quality. 200K-token synthesis threshold. fifth bullet caps at four",
+    narration: "Key numbers. 4–9 times cost advantage at matched quality. 200K-token synthesis threshold. fifth bullet caps at four.",
   });
   assert.ok(content.storyboard.every((scene) => scene.id.startsWith("scene-")));
 });
@@ -1339,7 +1374,10 @@ test("short-video drafts keep complete source bullets within each preset narrati
   assert.ok(brief.storyboard.length <= standard.storyboard.length);
   for (const content of [brief, standard]) {
     for (const scene of content.storyboard) {
-      assert.equal(scene.narration, [scene.title, ...scene.bullets].join(". "));
+      assert.equal(
+        scene.narration,
+        [scene.title, ...scene.bullets].map((part) => (/[.]$/.test(part) ? part : `${part}.`)).join(" "),
+      );
       assert.ok(source.markdown.includes(scene.title), "scene heading remains source-extractive");
       assert.ok(
         scene.bullets.every((bullet) => source.markdown.includes(bullet)),
@@ -1368,7 +1406,7 @@ test("short-video drafts retain a fitting title when its source detail exceeds t
     id: "scene-1",
     title: "Fitting heading",
     bullets: [],
-    narration: "Fitting heading",
+    narration: "Fitting heading.",
   }]);
 });
 

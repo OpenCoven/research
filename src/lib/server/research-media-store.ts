@@ -19,7 +19,8 @@ import {
 } from "@opencoven/research-host/lib/research-generations";
 import { caveHome } from "@opencoven/research-host/lib/coven-paths";
 
-export const RESEARCH_AUDIO_MAX_BYTES = 50 * 1024 * 1024;
+/** Fits an extended episode at 24 kHz, about 29 minutes. */
+export const RESEARCH_AUDIO_MAX_BYTES = 80 * 1024 * 1024;
 export const RESEARCH_VIDEO_MAX_BYTES = 500 * 1024 * 1024;
 
 const SAFE_GENERATION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;

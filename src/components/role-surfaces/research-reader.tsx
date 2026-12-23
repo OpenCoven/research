@@ -1,5 +1,6 @@
 "use client";
 
+import { cleanRunName } from "../../lib/research-run-names.ts";
 import {
   Fragment,
   useCallback,
@@ -264,7 +265,7 @@ export function ResearchReader({
   const readerDocument = useMemo(
     () => ({
       ...doc,
-      title: doc.title ?? (hasDocumentContent ? artifact.title : null),
+      title: doc.title ?? (hasDocumentContent ? cleanRunName(artifact.title) : null),
     }),
     [artifact.title, doc, hasDocumentContent],
   );
@@ -658,7 +659,7 @@ export function ResearchReader({
     Boolean(onPublish) &&
     artifact.state === "working" &&
     !artifact.knowledgeId;
-  const compactTitle = readerDocument.title ?? artifact.title;
+  const compactTitle = readerDocument.title ?? cleanRunName(artifact.title);
   const chromeTitle = activeSection?.heading
     ? `${compactTitle} · ${activeSection.heading}`
     : compactTitle;
@@ -1006,7 +1007,7 @@ export function ResearchReader({
           className="research-reader focus-ring"
           role="dialog"
           aria-modal="true"
-          aria-label={`${artifact.title} — research reader`}
+          aria-label={`${cleanRunName(artifact.title)} — research reader`}
           data-toc={tocOn}
           data-rail={inspectorOn}
           data-inspector={inspectorOn}
@@ -1152,7 +1153,7 @@ export function ResearchReader({
               kicker={titleCase(artifact.kind)}
               context={
                 hasDocumentContent ? (
-                  <p title={mission.intent}>{mission.intent}</p>
+                  <div title={mission.intent}><MarkdownBlock text={mission.intent} /></div>
                 ) : undefined
               }
               collapsibleSections={false}

@@ -1,5 +1,6 @@
 "use client";
 
+import { cleanRunName } from "../../lib/research-run-names.ts";
 import "../../styles/globals/surface-research-prompt.css";
 
 /**
@@ -185,7 +186,7 @@ export function ResearchTabPrompt({ research, context, onNavigate, initialMode, 
     const missionTitles = research.missions
       .filter((mission) => mission.status !== "archived")
       .slice(0, ANGLE_SEEDS_PER_POOL)
-      .map((mission) => mission.title);
+      .map((mission) => cleanRunName(mission.title));
     const linkTitles = links.links.slice(0, ANGLE_SEEDS_PER_POOL).map((link) => link.title);
     return [...missionTitles, ...linkTitles];
   }, [research.missions, links.links]);
@@ -398,7 +399,7 @@ export function ResearchTabPrompt({ research, context, onNavigate, initialMode, 
         if (!result.ok) {
           throw new Error(result.error);
         }
-        announce(`${result.mission.title}. Run status: ${result.mission.status}.`);
+        announce(`${cleanRunName(result.mission.title)}. Run status: ${result.mission.status}.`);
         onNavigate("desk", { missionId: result.mission.id });
         focusResearchDesk();
         return;
@@ -418,7 +419,7 @@ export function ResearchTabPrompt({ research, context, onNavigate, initialMode, 
       if (!result.ok) {
         throw new Error(result.error);
       }
-      announce(`Refined mission "${result.mission.title}".`);
+      announce(`Refined mission "${cleanRunName(result.mission.title)}".`);
       onNavigate("desk", { missionId: result.mission.id });
       focusResearchDesk();
     } catch (error) {

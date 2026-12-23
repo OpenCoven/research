@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 
+import { speechPcm } from "../../../tests/speech-fixture.ts";
+import { pcmWav } from "./research-pcm-wav.ts";
 import type { ResearchGeneration } from "@opencoven/research-host-test/lib/research-generations";
 import type { ResearchMission } from "@opencoven/research-host-test/lib/research-missions";
 import type { ResearchMediaJobFactory } from "./research-media-job-contract.ts";
@@ -66,33 +68,9 @@ after(async () => {
   } else {
     process.env.COVEN_RESEARCH_MEDIA_DIR = previousDirectories.media;
   }
-  await rm(temporary, { recursive: true, force: true });
+  // The runner may still be releasing its lock file, so the delete can retry.
+  await rm(temporary, { recursive: true, force: true, maxRetries: 10, retryDelay: 20 });
 });
-
-function pcmWav(durationMs = 100): Uint8Array {
-  const sampleRate = 16_000;
-  const sampleCount = Math.round((durationMs / 1_000) * sampleRate);
-  const bytes = new Uint8Array(44 + sampleCount * 2);
-  const view = new DataView(bytes.buffer);
-  const text = (offset: number, value: string) => {
-    for (const [index, character] of [...value].entries()) {
-      bytes[offset + index] = character.charCodeAt(0);
-    }
-  };
-  text(0, "RIFF");
-  view.setUint32(4, bytes.length - 8, true);
-  text(8, "WAVEfmt ");
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  text(36, "data");
-  view.setUint32(40, sampleCount * 2, true);
-  return bytes;
-}
 
 async function seedMission(): Promise<ResearchMission> {
   const mission: ResearchMission = {
@@ -226,11 +204,14 @@ test("real mission drafts queue through production runner and publish podcast an
           renderConfig: generation.renderConfig,
         },
         {
-          synthesize: async (_text, provider, voice, signal) => {
+          synthesize: async (text, provider, voice, signal) => {
             assert.equal(provider, config.provider);
             assert.equal(voice, config.voice);
             assert.equal(signal.aborted, false);
-            return { bytes: pcmWav(), voice };
+            return {
+              bytes: pcmWav(speechPcm(text), { channels: 1, sampleRate: 8_000, bitsPerSample: 16 }),
+              voice,
+            };
           },
         },
       );

@@ -6,6 +6,8 @@ import path from "node:path";
 
 import sharp from "sharp";
 
+import { speechPcm } from "../tests/speech-fixture.ts";
+import { pcmWav } from "../src/lib/server/research-pcm-wav.ts";
 import { parseResearchMediaRange } from "../src/lib/server/research-media-store.ts";
 import {
   renderResearchVideoSequence,
@@ -27,37 +29,6 @@ if (!commandAvailable("ffmpeg") || !commandAvailable("ffprobe")) {
     "ok 1 - production research media sequence # SKIP ffmpeg and ffprobe are required",
   );
   process.exit(0);
-}
-
-function pcmWav(durationMs, frequencyHz) {
-  const sampleRate = 16_000;
-  const sampleCount = Math.round((durationMs / 1_000) * sampleRate);
-  const bytes = new Uint8Array(44 + sampleCount * 2);
-  const view = new DataView(bytes.buffer);
-  const text = (offset, value) => {
-    for (const [index, character] of [...value].entries()) {
-      bytes[offset + index] = character.charCodeAt(0);
-    }
-  };
-  text(0, "RIFF");
-  view.setUint32(4, bytes.length - 8, true);
-  text(8, "WAVEfmt ");
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  text(36, "data");
-  view.setUint32(40, sampleCount * 2, true);
-  for (let index = 0; index < sampleCount; index += 1) {
-    const sample = Math.round(
-      Math.sin((2 * Math.PI * frequencyHz * index) / sampleRate) * 4_000,
-    );
-    view.setInt16(44 + index * 2, sample, true);
-  }
-  return bytes;
 }
 
 async function readRange(handle, range) {
@@ -112,7 +83,8 @@ try {
       .png()
       .toBuffer(),
   ]);
-  const wavs = [pcmWav(750, 220), pcmWav(750, 330)];
+  const wavs = [750, 750].map((speechMs) =>
+    pcmWav(speechPcm("", { speechMs, sampleRate: 16_000 }), { channels: 1, sampleRate: 16_000, bitsPerSample: 16 }));
   let stillIndex = 0;
   let audioIndex = 0;
   const controller = new AbortController();
@@ -168,6 +140,9 @@ try {
   const durationMs = validateResearchVideoProbe(probe, 60_000);
   assert.equal(durationMs, rendered.durationMs);
   assert.ok(durationMs > 0 && durationMs <= 60_000);
+  // Two turns, the pause between them, and the closing pause all survive encoding.
+  const narrationMs = 2 * (50 + 750) + 450 + 900;
+  assert.ok(Math.abs(durationMs - narrationMs) <= 200, `${durationMs} ms video for ${narrationMs} ms of narration`);
 
   const handle = await open(outputPath, "r");
   try {

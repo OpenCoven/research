@@ -43,6 +43,20 @@ jobs:
           pnpm test:node
           pnpm test:components
           pnpm pack --pack-destination /tmp/research-package
+      # Reads a full episode aloud with a real voice and holds it to the same
+      # checks a person's render gets. Releases call this workflow, so none
+      # ships with a voice that is cut off, too fast, uneven or distorted.
+      - name: Restore the test voice
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/research-voice
+          key: research-voice-${{ hashFiles('scripts/fetch-test-voice.sh') }}
+      - name: Check speech quality with a real voice
+        env:
+          COVEN_RESEARCH_HOST_FIXTURE: ${{ github.workspace }}/.host/cave
+        run: |
+          bash scripts/fetch-test-voice.sh ~/.cache/research-voice
+          pnpm test:voice ~/.cache/research-voice
       - uses: actions/upload-artifact@v4
         with:
           name: research-package

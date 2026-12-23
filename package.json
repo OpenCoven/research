@@ -33,6 +33,7 @@
     "build": "node scripts/generate-route-registry.mjs && node scripts/build.mjs",
     "check": "node scripts/check-boundary.mjs",
     "test:node": "node scripts/test-node.mjs",
+    "test:voice": "node --experimental-strip-types --import=./scripts/register-host-fixture.mjs scripts/voice-quality.mjs",
     "typecheck:host": "node scripts/typecheck-host-fixture.mjs",
     "test:components": "vitest run"
   },

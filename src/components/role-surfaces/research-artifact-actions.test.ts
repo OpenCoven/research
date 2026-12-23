@@ -7,8 +7,8 @@ const source = readFileSync(new URL("./research-artifact-actions.tsx", import.me
 test("artifact actions is a client component with view, download, grimoire, publish", () => {
   assert.match(source, /^"use client";/);
   assert.match(source, /getResearchMissionFile/);
-  assert.match(source, /aria-label=\{`View \$\{artifact\.title\}`\}/);
-  assert.match(source, /aria-label=\{`Download \$\{artifact\.title\}`\}/);
+  assert.match(source, /aria-label=\{`View \$\{cleanRunName\(artifact\.title\)\}`\}/);
+  assert.match(source, /aria-label=\{`Download \$\{cleanRunName\(artifact\.title\)\}`\}/);
   assert.match(source, /openGrimoireDoc\("knowledge", artifact\.knowledgeId\)/);
   assert.match(source, /artifact\.state === "working" && !artifact\.knowledgeId/);
 });
